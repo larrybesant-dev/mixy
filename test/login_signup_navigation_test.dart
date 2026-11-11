@@ -65,7 +65,7 @@ void main() {
     emitAuthState(null);
     await tester.pump();
 
-    expect(find.text('CONTINUE WITH GOOGLE'), findsNothing);
+    expect(find.text('CONTINUE WITH GOOGLE'), findsOneWidget);
     expect(find.text('SIGN UP'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
     // Guest mode is not supported — ENTER AS GUEST button does not exist.

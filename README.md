@@ -50,12 +50,19 @@ MixVy is a Flutter social/live-room app with Firebase, Riverpod, payments, moder
 - Creator subscription checkout stays disabled unless both values are supplied at build time:
   - `--dart-define=ENABLE_PAYMENTS=true`
   - `--dart-define=STRIPE_PUBLISHABLE_KEY=pk_test_...`
+- Creator memberships support fixed Bronze, Silver, and Gold tiers priced from
+  $2.99 through $49.99 per month. Existing single offers migrate as Bronze.
+- Upgrades are prorated immediately. Downgrades keep the current entitlement
+  through the paid period and take effect on the next successful renewal.
 - Creator payout setup and cash-out requests require the separate
   `--dart-define=ENABLE_CREATOR_PAYOUTS=true` flag. Leave it unset for beta.
 - Cloud Functions reject `sk_live_...` keys unless `ENABLE_LIVE_STRIPE=true`
   is explicitly configured for the deployment. Beta deployments must not set it.
 - Never put a Stripe secret key (`sk_test_...` or `sk_live_...`) in a client build.
 - Keep checkout gated until Connect onboarding, checkout completion, renewal, failed payment, cancellation, webhook delivery, and reconciliation have all passed in Stripe test mode.
+- Failed Stripe webhook events are retried from
+  `stripe_webhook_failures` by the scheduled recovery function; do not grant
+  membership access from client state or a checkout redirect.
 - Subscriber-only updates and lounges use server-authoritative subscription records. Clients cannot grant themselves membership access.
 
 ## Launch Monitoring Checklist (First 24 Hours)

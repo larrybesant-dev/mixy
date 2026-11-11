@@ -18,6 +18,17 @@ String _asTrimmedString(dynamic value, {String fallback = ''}) {
   return normalized.isEmpty ? fallback : normalized;
 }
 
+String _validatedStripeUrl(dynamic value, String label) {
+  final uri = Uri.tryParse(_asTrimmedString(value));
+  final host = uri?.host.toLowerCase() ?? '';
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      !(host == 'stripe.com' || host.endsWith('.stripe.com'))) {
+    throw Exception('$label URL is missing or invalid');
+  }
+  return uri.toString();
+}
+
 bool _asBool(dynamic value, {required bool fallback}) {
   if (value is bool) {
     return value;
@@ -363,13 +374,9 @@ class PaymentApi implements CreatorSubscriptionService {
 
     final data = await _callFunction<Map<String, dynamic>>(
       'createStripeConnectOnboardingLink',
-      {},
+      {'idempotencyKey': 'connect_${_uuid.v4()}'},
     );
-    final url = _asTrimmedString(data['url']);
-    if (url.isEmpty) {
-      throw Exception('Onboarding URL missing in response');
-    }
-    return url;
+    return _validatedStripeUrl(data['url'], 'Onboarding');
   }
 
   Future<String> createStripeConnectDashboardLink() async {
@@ -382,11 +389,7 @@ class PaymentApi implements CreatorSubscriptionService {
       'createStripeConnectDashboardLink',
       {},
     );
-    final url = _asTrimmedString(data['url']);
-    if (url.isEmpty) {
-      throw Exception('Dashboard URL missing in response');
-    }
-    return url;
+    return _validatedStripeUrl(data['url'], 'Dashboard');
   }
 
   @override
@@ -407,35 +410,66 @@ class PaymentApi implements CreatorSubscriptionService {
   @override
   Future<CreatorSubscriptionOverview> saveCreatorSubscriptionOffer({
     required bool enabled,
-    required int monthlyPriceCents,
-    required List<String> benefits,
+    required List<CreatorSubscriptionTier> tiers,
   }) async {
     final data = await _callFunction<Map<String, dynamic>>(
       'saveCreatorSubscriptionOffer',
       {
         'enabled': enabled,
-        'monthlyPriceCents': monthlyPriceCents,
-        'benefits': benefits,
+        'tiers': tiers.map((tier) => tier.toSaveJson()).toList(growable: false),
       },
     );
     return CreatorSubscriptionOverview.fromJson(data);
   }
 
   @override
-  Future<String> createCreatorSubscriptionCheckout(String creatorId) async {
+  Future<String> createCreatorSubscriptionCheckout(
+    String creatorId,
+    String tierId,
+  ) async {
     final normalizedCreatorId = creatorId.trim();
+    final normalizedTierId = tierId.trim().toLowerCase();
     if (normalizedCreatorId.isEmpty) {
       throw Exception('Creator id is required');
     }
+    if (!const <String>{'bronze', 'silver', 'gold'}
+        .contains(normalizedTierId)) {
+      throw Exception('A valid creator tier is required');
+    }
     final data = await _callFunction<Map<String, dynamic>>(
       'createCreatorSubscriptionCheckout',
-      {'creatorId': normalizedCreatorId},
+      {
+        'creatorId': normalizedCreatorId,
+        'tierId': normalizedTierId,
+        'idempotencyKey': 'checkout_${_uuid.v4()}',
+      },
     );
-    final url = _asTrimmedString(data['url']);
-    if (url.isEmpty) {
-      throw Exception('Subscription checkout URL missing in response');
+    return _validatedStripeUrl(data['url'], 'Subscription checkout');
+  }
+
+  @override
+  Future<CreatorSubscriptionOverview> changeCreatorSubscriptionTier(
+    String creatorId,
+    String tierId,
+  ) async {
+    final normalizedCreatorId = creatorId.trim();
+    final normalizedTierId = tierId.trim().toLowerCase();
+    if (normalizedCreatorId.isEmpty) {
+      throw Exception('Creator id is required');
     }
-    return url;
+    if (!const <String>{'bronze', 'silver', 'gold'}
+        .contains(normalizedTierId)) {
+      throw Exception('A valid creator tier is required');
+    }
+    await _callFunction<Map<String, dynamic>>(
+      'changeCreatorSubscriptionTier',
+      {
+        'creatorId': normalizedCreatorId,
+        'tierId': normalizedTierId,
+        'idempotencyKey': 'tier_change_${_uuid.v4()}',
+      },
+    );
+    return getCreatorSubscriptionOverview(normalizedCreatorId);
   }
 
   @override

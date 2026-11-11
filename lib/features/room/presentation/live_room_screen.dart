@@ -14,6 +14,7 @@ import '../../../models/room_participant_model.dart';
 import '../../../models/mic_access_request_model.dart';
 import '../../../core/theme.dart';
 import '../../../services/diagnostic_logger.dart';
+import '../../../services/camera_viewer_tracker.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../../../services/connection_recovery_handler.dart';
 import '../../../services/connection_health_check.dart';
@@ -29,6 +30,7 @@ import '../providers/cam_view_request_provider.dart';
 import '../providers/presence_provider.dart';
 import '../providers/connection_recovery_provider.dart';
 import '../providers/floating_cam_provider.dart';
+import '../providers/camera_viewer_presence_provider.dart';
 import '../providers/room_gift_provider.dart';
 import '../repository/room_repository.dart';
 import '../widgets/network_health_widget.dart';
@@ -123,77 +125,99 @@ class _RoomChatEntry {
   }
 }
 
-Stream<List<_RoomChatEntry>> _watchRoomChatEntries({
-  required FirebaseFirestore firestore,
-  required String roomId,
-  required String userId,
-}) {
-  late StreamController<List<_RoomChatEntry>> controller;
+class _RoomChatFeed {
+  _RoomChatFeed({
+    required this.firestore,
+    required this.roomId,
+    required this.userId,
+  });
+
+  final FirebaseFirestore firestore;
+  final String roomId;
+  final String userId;
+
+  late final StreamController<List<_RoomChatEntry>> _controller =
+      StreamController<List<_RoomChatEntry>>.broadcast(
+    onListen: _listen,
+    onCancel: _cancel,
+  );
+  // Both subscriptions are cancelled by _cancel and close.
+  // ignore: cancel_subscriptions
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? publicSubscription;
+  // ignore: cancel_subscriptions
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? whisperSubscription;
   var publicEntries = const <_RoomChatEntry>[];
   var whisperEntries = const <_RoomChatEntry>[];
 
-  void emit() {
-    if (controller.isClosed) return;
+  Stream<List<_RoomChatEntry>> get stream => _controller.stream;
+
+  void _emit() {
+    if (_controller.isClosed) return;
     final combined = [...publicEntries, ...whisperEntries]
       ..sort((left, right) => left.sentAt.compareTo(right.sentAt));
-    controller.add(combined);
+    _controller.add(combined);
   }
 
-  controller = StreamController<List<_RoomChatEntry>>(
-    onListen: () {
-      publicSubscription = firestore
-          .collection('rooms')
-          .doc(roomId)
-          .collection('messages')
-          .orderBy('createdAt', descending: false)
-          .limit(100)
-          .snapshots()
-          .listen(
-        (snapshot) {
-          publicEntries = snapshot.docs
-              .map(
-                (doc) => _RoomChatEntry(
-                  data: doc.data(),
-                  isWhisper: false,
-                ),
-              )
-              .toList(growable: false);
-          emit();
-        },
-        onError: controller.addError,
-      );
-      whisperSubscription = firestore
-          .collection('rooms')
-          .doc(roomId)
-          .collection('whispers')
-          .where('participantIds', arrayContains: userId)
-          .limit(100)
-          .snapshots()
-          .listen(
-        (snapshot) {
-          whisperEntries = snapshot.docs
-              .map(
-                (doc) => _RoomChatEntry(
-                  data: doc.data(),
-                  isWhisper: true,
-                ),
-              )
-              .toList(growable: false);
-          emit();
-        },
-        onError: controller.addError,
-      );
-    },
-    onCancel: () async {
-      await publicSubscription?.cancel();
-      await whisperSubscription?.cancel();
-      await controller.close();
-    },
-  );
+  void _listen() {
+    publicSubscription = firestore
+        .collection('rooms')
+        .doc(roomId)
+        .collection('messages')
+        .orderBy('createdAt', descending: false)
+        .limit(100)
+        .snapshots()
+        .listen(
+      (snapshot) {
+        publicEntries = snapshot.docs
+            .map(
+              (doc) => _RoomChatEntry(
+                data: doc.data(),
+                isWhisper: false,
+              ),
+            )
+            .toList(growable: false);
+        _emit();
+      },
+      onError: _controller.addError,
+    );
+    whisperSubscription = firestore
+        .collection('rooms')
+        .doc(roomId)
+        .collection('whispers')
+        .where('participantIds', arrayContains: userId)
+        .limit(100)
+        .snapshots()
+        .listen(
+      (snapshot) {
+        whisperEntries = snapshot.docs
+            .map(
+              (doc) => _RoomChatEntry(
+                data: doc.data(),
+                isWhisper: true,
+              ),
+            )
+            .toList(growable: false);
+        _emit();
+      },
+      onError: _controller.addError,
+    );
+  }
 
-  return controller.stream;
+  Future<void> _cancel() async {
+    final publicToCancel = publicSubscription;
+    final whisperToCancel = whisperSubscription;
+    publicSubscription = null;
+    whisperSubscription = null;
+    await publicToCancel?.cancel();
+    await whisperToCancel?.cancel();
+  }
+
+  Future<void> close() async {
+    await _cancel();
+    if (!_controller.isClosed) {
+      await _controller.close();
+    }
+  }
 }
 
 final RegExp _generatedLiveRoomHandlePattern = RegExp(
@@ -386,9 +410,11 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   bool _toggleVideoInFlight = false;
   bool _isMicActionBusy = false;
   bool _isSendingChatMessage = false;
+  bool _hostMuteEnforcementInFlight = false;
+  bool _showMobileMicQueue = false;
   String? _whisperTargetUserId;
   String? _whisperTargetName;
-  Stream<List<_RoomChatEntry>>? _chatEntriesStream;
+  _RoomChatFeed? _chatEntriesFeed;
   String? _chatEntriesStreamUserId;
   double _micOutputVolume = 1.0;
   double _sharedAudioOutputVolume = 1.0;
@@ -397,6 +423,10 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   bool _camViewRequestDialogOpen = false;
   final Set<String> _handledCamViewRequestIds = <String>{};
   final Map<String, String> _resolvedUserNameCache = <String, String>{};
+  Set<CameraViewTarget> _requestedCameraViewTargets =
+      const <CameraViewTarget>{};
+  String? _cameraViewerPresenceUserId;
+  int _cameraViewerPresenceRevision = 0;
 
   List<RoomParticipantModel> _projectParticipantsForRoster({
     required List<RoomParticipantModel> participants,
@@ -491,7 +521,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
 
   @override
   void dispose() {
+    _clearCameraViewerPresence(roomId: widget.roomId);
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_chatEntriesFeed?.close());
     messageController.dispose();
     scrollController.dispose();
     // Note: sessionState will be automatically cleaned up when room is left
@@ -502,11 +534,72 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   void didUpdateWidget(covariant LiveRoomScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.roomId != widget.roomId) {
+      _clearCameraViewerPresence(roomId: oldWidget.roomId);
       _handledCamViewRequestIds.clear();
-      _chatEntriesStream = null;
+      unawaited(_chatEntriesFeed?.close());
+      _chatEntriesFeed = null;
       _chatEntriesStreamUserId = null;
       _camViewRequestDialogOpen = false;
     }
+  }
+
+  void _syncCameraViewerPresence({
+    required String viewerId,
+    required Set<CameraViewTarget> targets,
+  }) {
+    final normalizedViewerId = viewerId.trim();
+    final normalizedTargets = {
+      for (final target in targets)
+        if (target.streamOwnerId.trim().isNotEmpty &&
+            target.streamOwnerId.trim() != normalizedViewerId)
+          target,
+    };
+    if (_cameraViewerPresenceUserId == normalizedViewerId &&
+        setEquals(_requestedCameraViewTargets, normalizedTargets)) {
+      return;
+    }
+
+    final previousViewerId = _cameraViewerPresenceUserId;
+    final roomId = widget.roomId;
+    final revision = ++_cameraViewerPresenceRevision;
+    _cameraViewerPresenceUserId =
+        normalizedViewerId.isEmpty ? null : normalizedViewerId;
+    _requestedCameraViewTargets = Set.unmodifiable(normalizedTargets);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || revision != _cameraViewerPresenceRevision) return;
+      final service = ref.read(cameraViewerPresenceServiceProvider);
+      if (normalizedViewerId.isEmpty) {
+        if (previousViewerId != null) {
+          unawaited(
+            service.clearActiveViews(
+              roomId: roomId,
+              viewerId: previousViewerId,
+            ),
+          );
+        }
+        return;
+      }
+      unawaited(
+        service.setActiveViews(
+          roomId: roomId,
+          viewerId: normalizedViewerId,
+          targets: normalizedTargets,
+        ),
+      );
+    });
+  }
+
+  void _clearCameraViewerPresence({required String roomId}) {
+    _cameraViewerPresenceRevision++;
+    final viewerId = _cameraViewerPresenceUserId;
+    _cameraViewerPresenceUserId = null;
+    _requestedCameraViewTargets = const <CameraViewTarget>{};
+    if (viewerId == null || viewerId.isEmpty) return;
+    unawaited(
+      ref
+          .read(cameraViewerPresenceServiceProvider)
+          .clearActiveViews(roomId: roomId, viewerId: viewerId),
+    );
   }
 
   void _queueCamViewRequests(List<CamViewRequest> requests) {
@@ -788,6 +881,15 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     } catch (e) {
       debugPrint('Error leaving room: $e');
     } finally {
+      _cameraViewerPresenceRevision++;
+      final viewerId = ref.read(firebaseAuthProvider).currentUser?.uid;
+      if (viewerId != null) {
+        await ref
+            .read(cameraViewerPresenceServiceProvider)
+            .clearActiveViews(roomId: widget.roomId, viewerId: viewerId);
+        _cameraViewerPresenceUserId = null;
+        _requestedCameraViewTargets = const <CameraViewTarget>{};
+      }
       await ref
           .read(activeRoomWebRTCProvider(widget.roomId).notifier)
           .disconnect();
@@ -927,6 +1029,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         !await _ensurePermission(ph.Permission.microphone, 'Microphone')) {
       return;
     }
+    if (enabled) {
+      await _clearHostMuteForConsent(currentUserId);
+    }
     final sessionNotifier =
         ref.read(roomSessionProvider(widget.roomId).notifier);
     final previous =
@@ -981,6 +1086,85 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Mic toggle failed: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _clearHostMuteForConsent(String userId) async {
+    final participant = ref
+        .read(
+          currentParticipantProvider(
+            CurrentParticipantParams(roomId: widget.roomId, userId: userId),
+          ),
+        )
+        .valueOrNull;
+    if (participant?.isMuted != true) return;
+
+    await ref
+        .read(firestoreProvider)
+        .collection('rooms')
+        .doc(widget.roomId)
+        .collection('participants')
+        .doc(userId)
+        .update({
+      'isMuted': false,
+      'mutedBy': FieldValue.delete(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> _enforceHostMute() async {
+    if (_hostMuteEnforcementInFlight ||
+        !ref.read(roomSessionProvider(widget.roomId)).isAudioEnabled) {
+      return;
+    }
+    _hostMuteEnforcementInFlight = true;
+    ref
+        .read(roomSessionProvider(widget.roomId).notifier)
+        .setAudioEnabled(false);
+    try {
+      await ref
+          .read(activeRoomWebRTCProvider(widget.roomId).notifier)
+          .toggleAudio(false);
+      await _syncParticipantMediaFlags(micOn: false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'The host muted your microphone. Tap Mic to unmute yourself.',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      logError(
+        'Failed to enforce host microphone mute',
+        error: error,
+        metadata: {'room_id': widget.roomId},
+      );
+    } finally {
+      _hostMuteEnforcementInFlight = false;
+    }
+  }
+
+  Future<void> _muteRosterParticipant(
+    RoomParticipantModel participant,
+  ) async {
+    try {
+      await ref
+          .read(roomControllerProvider(widget.roomId).notifier)
+          .muteUser(participant.userId);
+      if (mounted) {
+        final displayName = _rosterDisplayName(participant);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$displayName was muted.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not mute participant: $error')),
         );
       }
     }
@@ -1350,15 +1534,16 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     required FirebaseFirestore firestore,
     required String userId,
   }) {
-    if (_chatEntriesStream == null || _chatEntriesStreamUserId != userId) {
+    if (_chatEntriesFeed == null || _chatEntriesStreamUserId != userId) {
+      unawaited(_chatEntriesFeed?.close());
       _chatEntriesStreamUserId = userId;
-      _chatEntriesStream = _watchRoomChatEntries(
+      _chatEntriesFeed = _RoomChatFeed(
         firestore: firestore,
         roomId: widget.roomId,
         userId: userId,
       );
     }
-    return _chatEntriesStream!;
+    return _chatEntriesFeed!.stream;
   }
 
   String get _roomShareUrl =>
@@ -1850,6 +2035,21 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         )),
         (previous, next) => next.whenData(_queueCamViewRequests),
       );
+      ref.listen(
+        currentParticipantProvider(
+          CurrentParticipantParams(
+            roomId: widget.roomId,
+            userId: currentUser.uid,
+          ),
+        ),
+        (previous, next) {
+          final wasMuted = previous?.valueOrNull?.isMuted ?? false;
+          final isMuted = next.valueOrNull?.isMuted ?? false;
+          if (!wasMuted && isMuted) {
+            unawaited(_enforceHostMute());
+          }
+        },
+      );
     }
 
     RoomModel? parsedRoom;
@@ -1901,7 +2101,6 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     final canManageRoom = parsedRoom != null &&
         ((currentUser?.uid == parsedRoom.ownerId) ||
             parsedRoom.adminUserIds.contains(currentUser?.uid));
-
     return Scaffold(
       backgroundColor: VelvetNoir.surface,
       appBar: AppBar(
@@ -2040,81 +2239,228 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         Expanded(
           child: Column(
             children: [
-              _buildRoomHeader(room, ref),
-              Consumer(
-                builder: (context, sideRef, _) {
-                  final participants = sideRef
-                          .watch(roomParticipantsLiveProvider(widget.roomId))
-                          .valueOrNull ??
-                      const [];
-                  final displayNameById = {
-                    for (final participant in participants)
-                      participant.userId:
-                          ((participant.displayName?.trim().isNotEmpty ?? false)
-                              ? participant.displayName!.trim()
-                              : participant.userId),
-                  };
-                  final rankTierById = {
-                    for (final participant in participants)
-                      participant.userId: participant.rankTier,
-                  };
-                  final diamondById = {
-                    for (final participant in participants)
-                      participant.userId: participant.diamondLevel,
-                  };
-
-                  return MicQueuePanel(
-                    roomId: widget.roomId,
-                    currentUserId: currentUserId,
-                    isHost: isHostLike,
-                    displayNameById: displayNameById,
-                    rankTierById: rankTierById,
-                    diamondLevelById: diamondById,
-                    onJoinQueue: _isMicActionBusy
-                        ? null
-                        : () => _requestMic(currentUserId),
-                    onLeaveQueue: _isMicActionBusy ? null : _leaveMicQueue,
-                    onWithdraw: (request) {
-                      sideRef
-                          .read(roomControllerProvider(widget.roomId).notifier)
-                          .cancelMicRequest(request.id);
-                    },
-                    onApprove: (request) {
-                      sideRef
-                          .read(roomControllerProvider(widget.roomId).notifier)
-                          .approveMicRequest(request);
-                    },
-                    onDeny: (request) {
-                      sideRef
-                          .read(roomControllerProvider(widget.roomId).notifier)
-                          .denyMicRequest(request.id);
-                    },
-                    onPromote: (request) {
-                      sideRef
-                          .read(roomControllerProvider(widget.roomId).notifier)
-                          .promoteMicQueueRequest(request.id);
-                    },
-                    onDemote: (request) {
-                      sideRef
-                          .read(roomControllerProvider(widget.roomId).notifier)
-                          .demoteMicQueueRequest(request.id);
-                    },
-                    onDismiss: (request) {
-                      sideRef
-                          .read(roomControllerProvider(widget.roomId).notifier)
-                          .dismissMicQueueRequest(request.id);
-                    },
-                  );
-                },
+              _buildMobileRoomHeader(room),
+              Container(
+                key: const ValueKey('mobile-room-panel-tabs'),
+                height: 42,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                color: VelvetNoir.surfaceHigh,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _buildMobilePanelTab(
+                        label: 'Chat',
+                        icon: Icons.chat_bubble_outline_rounded,
+                        selected: !_showMobileMicQueue,
+                        onTap: () =>
+                            setState(() => _showMobileMicQueue = false),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildMobilePanelTab(
+                        label: 'Mic Queue',
+                        icon: Icons.waving_hand_outlined,
+                        selected: _showMobileMicQueue,
+                        onTap: () => setState(() => _showMobileMicQueue = true),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               Expanded(
-                child: _buildChatArea(sessionState),
+                child: _showMobileMicQueue
+                    ? SingleChildScrollView(
+                        key: const ValueKey('mobile-mic-queue-panel'),
+                        child: _buildMobileMicQueue(
+                          currentUserId: currentUserId,
+                          isHostLike: isHostLike,
+                        ),
+                      )
+                    : _buildChatArea(sessionState),
               ),
-              _buildControlBar(room, currentUser, sessionState),
+              _buildControlBar(
+                room,
+                currentUser,
+                sessionState,
+                compact: true,
+              ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildMobileRoomHeader(RoomModel room) {
+    return Container(
+      key: const ValueKey('mobile-room-header'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: VelvetNoir.surfaceHigh,
+        border: Border(
+          bottom: BorderSide(
+            color: VelvetNoir.primary.withValues(alpha: 0.2),
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              room.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.playfairDisplay(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: VelvetNoir.onSurface,
+              ),
+            ),
+          ),
+          if (room.isLive) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(
+                color: VelvetNoir.liveGlow,
+                borderRadius: BorderRadius.circular(3),
+              ),
+              child: Text(
+                'LIVE',
+                style: GoogleFonts.raleway(
+                  color: Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
+          IconButton(
+            tooltip: 'Room details',
+            visualDensity: VisualDensity.compact,
+            onPressed: () {
+              showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: VelvetNoir.surfaceHigh,
+                builder: (context) => SafeArea(
+                  child: SingleChildScrollView(
+                    child: _buildRoomHeader(room, ref),
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.info_outline_rounded, size: 20),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobilePanelTab({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: selected ? VelvetNoir.primary : VelvetNoir.surface,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: selected ? VelvetNoir.surface : VelvetNoir.onSurface,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: GoogleFonts.raleway(
+                color: selected ? VelvetNoir.surface : VelvetNoir.onSurface,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileMicQueue({
+    required String currentUserId,
+    required bool isHostLike,
+  }) {
+    return Consumer(
+      builder: (context, sideRef, _) {
+        final participants = sideRef
+                .watch(roomParticipantsLiveProvider(widget.roomId))
+                .valueOrNull ??
+            const [];
+        final displayNameById = {
+          for (final participant in participants)
+            participant.userId:
+                ((participant.displayName?.trim().isNotEmpty ?? false)
+                    ? participant.displayName!.trim()
+                    : participant.userId),
+        };
+        final rankTierById = {
+          for (final participant in participants)
+            participant.userId: participant.rankTier,
+        };
+        final diamondById = {
+          for (final participant in participants)
+            participant.userId: participant.diamondLevel,
+        };
+
+        return MicQueuePanel(
+          roomId: widget.roomId,
+          currentUserId: currentUserId,
+          isHost: isHostLike,
+          displayNameById: displayNameById,
+          rankTierById: rankTierById,
+          diamondLevelById: diamondById,
+          onJoinQueue:
+              _isMicActionBusy ? null : () => _requestMic(currentUserId),
+          onLeaveQueue: _isMicActionBusy ? null : _leaveMicQueue,
+          onWithdraw: (request) {
+            sideRef
+                .read(roomControllerProvider(widget.roomId).notifier)
+                .cancelMicRequest(request.id);
+          },
+          onApprove: (request) {
+            sideRef
+                .read(roomControllerProvider(widget.roomId).notifier)
+                .approveMicRequest(request);
+          },
+          onDeny: (request) {
+            sideRef
+                .read(roomControllerProvider(widget.roomId).notifier)
+                .denyMicRequest(request.id);
+          },
+          onPromote: (request) {
+            sideRef
+                .read(roomControllerProvider(widget.roomId).notifier)
+                .promoteMicQueueRequest(request.id);
+          },
+          onDemote: (request) {
+            sideRef
+                .read(roomControllerProvider(widget.roomId).notifier)
+                .demoteMicQueueRequest(request.id);
+          },
+          onDismiss: (request) {
+            sideRef
+                .read(roomControllerProvider(widget.roomId).notifier)
+                .dismissMicQueueRequest(request.id);
+          },
+        );
+      },
     );
   }
 
@@ -2236,6 +2582,17 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                             .watch(roomMicAccessRequestsProvider(widget.roomId))
                             .valueOrNull ??
                         const [];
+                    final viewerIds = currentUserId.isEmpty
+                        ? const <String>{}
+                        : sideRef
+                                .watch(
+                                  cameraViewerIdsProvider((
+                                    roomId: widget.roomId,
+                                    streamOwnerId: currentUserId,
+                                  )),
+                                )
+                                .valueOrNull ??
+                            const <String>{};
 
                     final projectedParticipants = _projectParticipantsForRoster(
                       participants: participants,
@@ -2301,6 +2658,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                       presenceList: presence,
                       displayNameById: displayNameById,
                       avatarUrlById: avatarById,
+                      viewerIds: viewerIds,
                       micQueueUserIds: pendingQueueUserIds,
                       onTapUser: (participant) => _handleRosterUserTap(
                         participant: participant,
@@ -2309,6 +2667,8 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                       onWhisper: _openRosterWhisper,
                       onGift: _sendRosterGift,
                       onSendMoney: _sendRosterMoney,
+                      canMuteParticipants: room.hostId == currentUserId,
+                      onMuteParticipant: _muteRosterParticipant,
                     );
                   },
                 ),
@@ -2363,6 +2723,18 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         }
 
         final service = webrtcState!.service!;
+        final currentUser = ref.read(firebaseAuthProvider).currentUser;
+        final localViewerIds = currentUser == null
+            ? const <String>{}
+            : ref
+                    .watch(
+                      cameraViewerIdsProvider((
+                        roomId: widget.roomId,
+                        streamOwnerId: currentUser.uid,
+                      )),
+                    )
+                    .valueOrNull ??
+                const <String>{};
         final remoteUids = service.remoteVideoUids;
 
         final gridEntries =
@@ -2403,6 +2775,12 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         }
 
         final allCameraEntries = List.of(gridEntries, growable: false);
+        final streamOwnerByKey = <String, String>{
+          'local': currentUser?.uid ?? '',
+          for (final uid in remoteUids)
+            if (service.userIdForUid(uid) case final userId?)
+              'remote_$uid': userId,
+        };
         final floatingCamStates =
             ref.watch(floatingCamStatesProvider(widget.roomId));
         final activeStreamIds =
@@ -2434,6 +2812,35 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         final visibleEntries =
             gridEntries.take(visibleCount).toList(growable: false);
         final placeholders = gridSlotCount - visibleEntries.length;
+        final activeViewTargets = <CameraViewTarget>{};
+        final expandedVideoKey = _expandedVideoKey;
+        if (expandedVideoKey != null &&
+            visibleEntries.any((entry) => entry.key == expandedVideoKey)) {
+          final ownerId = streamOwnerByKey[expandedVideoKey];
+          if (ownerId != null && ownerId.isNotEmpty) {
+            activeViewTargets.add(
+              CameraViewTarget(
+                streamOwnerId: ownerId,
+                streamId: expandedVideoKey,
+              ),
+            );
+          }
+        }
+        for (final state in floatingCamStates.values) {
+          if (!state.isDetached || state.isMinimized) continue;
+          final ownerId = streamOwnerByKey[state.streamId];
+          if (ownerId == null || ownerId.isEmpty) continue;
+          activeViewTargets.add(
+            CameraViewTarget(
+              streamOwnerId: ownerId,
+              streamId: state.streamId,
+            ),
+          );
+        }
+        _syncCameraViewerPresence(
+          viewerId: currentUser?.uid ?? '',
+          targets: activeViewTargets,
+        );
 
         return Stack(
           children: [
@@ -2568,6 +2975,41 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                                   ),
                                 ),
                               ),
+                              if (isLocal && localViewerIds.isNotEmpty)
+                                Positioned(
+                                  right: 8,
+                                  bottom: 8,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.black.withValues(alpha: 0.62),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.visibility,
+                                          size: 13,
+                                          color: VelvetNoir.secondary,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '${localViewerIds.length}',
+                                          style: const TextStyle(
+                                            color: VelvetNoir.onSurface,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -3573,6 +4015,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
               children: [
                 Expanded(
                   child: TextField(
+                    key: const ValueKey('room-chat-input'),
                     controller: messageController,
                     decoration: InputDecoration(
                       hintText: (_whisperTargetUserId ?? '').isNotEmpty
@@ -3618,7 +4061,11 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   }
 
   Widget _buildControlBar(
-      RoomModel room, User? currentUser, RoomSessionState sessionState) {
+    RoomModel room,
+    User? currentUser,
+    RoomSessionState sessionState, {
+    bool compact = false,
+  }) {
     final supportsCameraSwitch = !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
@@ -3651,6 +4098,162 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       speakerIds: roomState.speakerIds,
       isMicEnabled: sessionState.isAudioEnabled,
     );
+    final controls = <Widget>[
+      if (!sessionState.hasJoined)
+        FilledButton.icon(
+          onPressed: (currentUser != null && !_isJoiningRoom)
+              ? () => _joinCurrentUserToRoom(currentUser)
+              : null,
+          icon: const Icon(Icons.call_outlined),
+          label: Text(_isJoiningRoom ? 'ENTERING…' : 'RETRY ENTRY'),
+          style: FilledButton.styleFrom(
+            backgroundColor: VelvetNoir.primary,
+            foregroundColor: VelvetNoir.surface,
+          ),
+        )
+      else ...[
+        FilledButton.icon(
+          onPressed: () => _toggleVideo(!sessionState.isVideoEnabled),
+          icon: Icon(sessionState.isVideoEnabled
+              ? Icons.videocam
+              : Icons.videocam_off),
+          label: Text(sessionState.isVideoEnabled ? 'Camera' : 'Camera Off'),
+          style: FilledButton.styleFrom(
+            backgroundColor: sessionState.isVideoEnabled
+                ? VelvetNoir.primary
+                : VelvetNoir.surfaceHighest,
+            foregroundColor: sessionState.isVideoEnabled
+                ? VelvetNoir.surface
+                : VelvetNoir.onSurfaceVariant,
+          ),
+        ),
+        if (sessionState.isVideoEnabled && supportsCameraSwitch)
+          FilledButton.icon(
+            onPressed: _switchCamera,
+            icon: const Icon(Icons.cameraswitch_outlined),
+            label: const Text('Swap Cam'),
+            style: FilledButton.styleFrom(
+              backgroundColor: VelvetNoir.surfaceHighest,
+              foregroundColor: VelvetNoir.onSurface,
+            ),
+          ),
+        FilledButton.icon(
+          onPressed: _toggleRoomSound,
+          icon: Icon(
+            _isRoomSoundMuted ? Icons.volume_off : Icons.volume_up,
+          ),
+          label: Text(
+            _isRoomSoundMuted ? 'Room Muted' : 'Room Sound',
+          ),
+          style: FilledButton.styleFrom(
+            backgroundColor: _isRoomSoundMuted
+                ? VelvetNoir.secondary
+                : VelvetNoir.surfaceHighest,
+            foregroundColor: _isRoomSoundMuted
+                ? VelvetNoir.surface
+                : VelvetNoir.onSurfaceVariant,
+          ),
+        ),
+        FilledButton.icon(
+          onPressed: sessionState.isAudioEnabled
+              ? () => _toggleAudio(false)
+              : canBroadcastAudio
+                  ? () => _toggleAudio(true)
+                  : canTakeOpenMic
+                      ? () => _requestMic(currentUserId)
+                      : myPendingMicRequest != null
+                          ? () => _leaveMicQueue(myPendingMicRequest)
+                          : _isMicActionBusy
+                              ? null
+                              : () => _requestMic(currentUserId),
+          icon: Icon(
+            sessionState.isAudioEnabled
+                ? Icons.mic
+                : canTakeOpenMic
+                    ? Icons.record_voice_over
+                    : myPendingMicRequest != null
+                        ? Icons.exit_to_app_rounded
+                        : Icons.queue_music_rounded,
+          ),
+          label: Text(
+            sessionState.isAudioEnabled
+                ? 'Mic'
+                : canBroadcastAudio
+                    ? 'Mic Off'
+                    : canTakeOpenMic
+                        ? 'Take Mic'
+                        : myPendingMicRequest != null
+                            ? 'Leave Queue'
+                            : 'Join Queue',
+          ),
+          style: FilledButton.styleFrom(
+            backgroundColor: sessionState.isAudioEnabled
+                ? VelvetNoir.primary
+                : VelvetNoir.surfaceHighest,
+            foregroundColor: sessionState.isAudioEnabled
+                ? VelvetNoir.surface
+                : VelvetNoir.onSurfaceVariant,
+          ),
+        ),
+        if (canShareAudio) ...[
+          FilledButton.icon(
+            onPressed: () => _toggleAudioSharing(
+              !sessionState.isAudioSharingEnabled,
+            ),
+            icon: Icon(sessionState.isAudioSharingEnabled
+                ? Icons.volume_up
+                : Icons.volume_mute),
+            label: Text(sessionState.isAudioSharingEnabled
+                ? 'Stop Audio Share'
+                : 'Share Audio'),
+            style: FilledButton.styleFrom(
+              backgroundColor: sessionState.isAudioSharingEnabled
+                  ? VelvetNoir.secondary
+                  : VelvetNoir.surfaceHighest,
+              foregroundColor: sessionState.isAudioSharingEnabled
+                  ? VelvetNoir.surface
+                  : VelvetNoir.onSurfaceVariant,
+            ),
+          ),
+          FilledButton.icon(
+            onPressed: _showAudioOutputControls,
+            icon: const Icon(Icons.tune),
+            label: const Text('Audio Levels'),
+            style: FilledButton.styleFrom(
+              backgroundColor: VelvetNoir.surfaceHighest,
+              foregroundColor: VelvetNoir.onSurfaceVariant,
+            ),
+          ),
+        ],
+        FilledButton.icon(
+          onPressed: () =>
+              RoomGiftPickerSheet.show(context, ref, roomId: room.id),
+          icon: const Icon(Icons.card_giftcard),
+          label: const Text('Gift'),
+          style: FilledButton.styleFrom(
+            backgroundColor: VelvetNoir.primary,
+            foregroundColor: VelvetNoir.surface,
+          ),
+        ),
+        FilledButton.icon(
+          onPressed: currentUser != null ? _leaveRoom : null,
+          icon: const Icon(Icons.logout),
+          label: const Text('LEAVE'),
+          style: FilledButton.styleFrom(
+            backgroundColor: VelvetNoir.error,
+            foregroundColor: VelvetNoir.onSurface,
+          ),
+        ),
+      ],
+    ];
+
+    final controlList = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: controls,
+    );
+
     return SafeArea(
       top: false,
       child: Container(
@@ -3661,160 +4264,13 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
               top:
                   BorderSide(color: VelvetNoir.primary.withValues(alpha: 0.2))),
         ),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (!sessionState.hasJoined)
-              FilledButton.icon(
-                onPressed: (currentUser != null && !_isJoiningRoom)
-                    ? () => _joinCurrentUserToRoom(currentUser)
-                    : null,
-                icon: const Icon(Icons.call_outlined),
-                label: Text(_isJoiningRoom ? 'ENTERING…' : 'RETRY ENTRY'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: VelvetNoir.primary,
-                  foregroundColor: VelvetNoir.surface,
-                ),
+        child: compact
+            ? SingleChildScrollView(
+                key: const ValueKey('mobile-room-controls'),
+                scrollDirection: Axis.horizontal,
+                child: controlList,
               )
-            else ...[
-              FilledButton.icon(
-                onPressed: () => _toggleVideo(!sessionState.isVideoEnabled),
-                icon: Icon(sessionState.isVideoEnabled
-                    ? Icons.videocam
-                    : Icons.videocam_off),
-                label:
-                    Text(sessionState.isVideoEnabled ? 'Camera' : 'Camera Off'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: sessionState.isVideoEnabled
-                      ? VelvetNoir.primary
-                      : VelvetNoir.surfaceHighest,
-                  foregroundColor: sessionState.isVideoEnabled
-                      ? VelvetNoir.surface
-                      : VelvetNoir.onSurfaceVariant,
-                ),
-              ),
-              if (sessionState.isVideoEnabled && supportsCameraSwitch)
-                FilledButton.icon(
-                  onPressed: _switchCamera,
-                  icon: const Icon(Icons.cameraswitch_outlined),
-                  label: const Text('Swap Cam'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: VelvetNoir.surfaceHighest,
-                    foregroundColor: VelvetNoir.onSurface,
-                  ),
-                ),
-              FilledButton.icon(
-                onPressed: _toggleRoomSound,
-                icon: Icon(
-                  _isRoomSoundMuted ? Icons.volume_off : Icons.volume_up,
-                ),
-                label: Text(
-                  _isRoomSoundMuted ? 'Room Muted' : 'Room Sound',
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: _isRoomSoundMuted
-                      ? VelvetNoir.secondary
-                      : VelvetNoir.surfaceHighest,
-                  foregroundColor: _isRoomSoundMuted
-                      ? VelvetNoir.surface
-                      : VelvetNoir.onSurfaceVariant,
-                ),
-              ),
-              FilledButton.icon(
-                onPressed: sessionState.isAudioEnabled
-                    ? () => _toggleAudio(false)
-                    : canBroadcastAudio
-                        ? () => _toggleAudio(true)
-                        : canTakeOpenMic
-                            ? () => _requestMic(currentUserId)
-                            : myPendingMicRequest != null
-                                ? () => _leaveMicQueue(myPendingMicRequest)
-                                : _isMicActionBusy
-                                    ? null
-                                    : () => _requestMic(currentUserId),
-                icon: Icon(
-                  sessionState.isAudioEnabled
-                      ? Icons.mic
-                      : canTakeOpenMic
-                          ? Icons.record_voice_over
-                          : myPendingMicRequest != null
-                              ? Icons.exit_to_app_rounded
-                              : Icons.queue_music_rounded,
-                ),
-                label: Text(
-                  sessionState.isAudioEnabled
-                      ? 'Mic'
-                      : canBroadcastAudio
-                          ? 'Mic Off'
-                          : canTakeOpenMic
-                              ? 'Take Mic'
-                              : myPendingMicRequest != null
-                                  ? 'Leave Queue'
-                                  : 'Join Queue',
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: sessionState.isAudioEnabled
-                      ? VelvetNoir.primary
-                      : VelvetNoir.surfaceHighest,
-                  foregroundColor: sessionState.isAudioEnabled
-                      ? VelvetNoir.surface
-                      : VelvetNoir.onSurfaceVariant,
-                ),
-              ),
-              if (canShareAudio) ...[
-                FilledButton.icon(
-                  onPressed: () => _toggleAudioSharing(
-                    !sessionState.isAudioSharingEnabled,
-                  ),
-                  icon: Icon(sessionState.isAudioSharingEnabled
-                      ? Icons.volume_up
-                      : Icons.volume_mute),
-                  label: Text(sessionState.isAudioSharingEnabled
-                      ? 'Stop Audio Share'
-                      : 'Share Audio'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: sessionState.isAudioSharingEnabled
-                        ? VelvetNoir.secondary
-                        : VelvetNoir.surfaceHighest,
-                    foregroundColor: sessionState.isAudioSharingEnabled
-                        ? VelvetNoir.surface
-                        : VelvetNoir.onSurfaceVariant,
-                  ),
-                ),
-                FilledButton.icon(
-                  onPressed: _showAudioOutputControls,
-                  icon: const Icon(Icons.tune),
-                  label: const Text('Audio Levels'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: VelvetNoir.surfaceHighest,
-                    foregroundColor: VelvetNoir.onSurfaceVariant,
-                  ),
-                ),
-              ],
-              FilledButton.icon(
-                onPressed: () =>
-                    RoomGiftPickerSheet.show(context, ref, roomId: room.id),
-                icon: const Icon(Icons.card_giftcard),
-                label: const Text('Gift'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: VelvetNoir.primary,
-                  foregroundColor: VelvetNoir.surface,
-                ),
-              ),
-              FilledButton.icon(
-                onPressed: currentUser != null ? _leaveRoom : null,
-                icon: const Icon(Icons.logout),
-                label: const Text('LEAVE'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: VelvetNoir.error,
-                  foregroundColor: VelvetNoir.onSurface,
-                ),
-              ),
-            ],
-          ],
-        ),
+            : controlList,
       ),
     );
   }

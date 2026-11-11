@@ -30,6 +30,7 @@ class RoomUserTile extends StatefulWidget {
     this.micExpiresAt,
     this.rankTier = 0,
     this.diamondLevel = 0,
+    this.isViewingMe = false,
     this.layout = RoomUserTileLayout.grid,
     this.compact = false,
     this.onTap,
@@ -45,6 +46,7 @@ class RoomUserTile extends StatefulWidget {
   final DateTime? micExpiresAt;
   final int rankTier;
   final int diamondLevel;
+  final bool isViewingMe;
   final RoomUserTileLayout layout;
   final bool compact;
   final VoidCallback? onTap;
@@ -185,17 +187,32 @@ class _RoomUserTileState extends State<RoomUserTile>
           children: [
             _buildAvatar(),
             const SizedBox(height: 4),
-            Text(
-              widget.isMe ? '${widget.displayName} (you)' : widget.displayName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.raleway(
-                fontSize: widget.compact ? 9 : 10,
-                fontWeight: widget.isMe ? FontWeight.w700 : FontWeight.w500,
-                color:
-                    widget.isMe ? _kGold : Colors.white.withValues(alpha: 0.9),
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    widget.isMe
+                        ? '${widget.displayName} (you)'
+                        : widget.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.raleway(
+                      fontSize: widget.compact ? 9 : 10,
+                      fontWeight:
+                          widget.isMe ? FontWeight.w700 : FontWeight.w500,
+                      color: widget.isMe
+                          ? _kGold
+                          : Colors.white.withValues(alpha: 0.9),
+                    ),
+                  ),
+                ),
+                if (widget.isViewingMe) ...[
+                  const SizedBox(width: 3),
+                  _buildViewerIndicator(),
+                ],
+              ],
             ),
             if (widget.rankTier > 0 || widget.diamondLevel > 0) ...[
               const SizedBox(height: 2),
@@ -233,20 +250,30 @@ class _RoomUserTileState extends State<RoomUserTile>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    widget.isMe
-                        ? '${widget.displayName} (you)'
-                        : widget.displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.raleway(
-                      fontSize: 12,
-                      fontWeight:
-                          widget.isMe ? FontWeight.w700 : FontWeight.w500,
-                      color: widget.isMe
-                          ? _kGold
-                          : Colors.white.withValues(alpha: 0.85),
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          widget.isMe
+                              ? '${widget.displayName} (you)'
+                              : widget.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.raleway(
+                            fontSize: 12,
+                            fontWeight:
+                                widget.isMe ? FontWeight.w700 : FontWeight.w500,
+                            color: widget.isMe
+                                ? _kGold
+                                : Colors.white.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      ),
+                      if (widget.isViewingMe) ...[
+                        const SizedBox(width: 4),
+                        _buildViewerIndicator(),
+                      ],
+                    ],
                   ),
                   if (widget.rankTier > 0 || widget.diamondLevel > 0)
                     RoomRankDiamondBadgeRow(
@@ -313,6 +340,18 @@ class _RoomUserTileState extends State<RoomUserTile>
           ),
         );
       },
+    );
+  }
+
+  Widget _buildViewerIndicator() {
+    return const Tooltip(
+      message: 'Viewing your camera',
+      child: Icon(
+        Icons.visibility,
+        key: ValueKey('camera-viewer-indicator'),
+        size: 13,
+        color: _kGold,
+      ),
     );
   }
 

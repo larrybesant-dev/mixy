@@ -156,7 +156,7 @@ class PresenceController extends Notifier<PresenceControllerState>
     }
     state = state.copyWith(inRoom: roomId);
     await _writePresence();
-    unawaited(_rtdb.setInRoom(userId, roomId));
+    await _rtdb.setInRoom(userId, roomId);
   }
 
   Future<void> clearInRoom(String userId) async {
@@ -165,7 +165,7 @@ class PresenceController extends Notifier<PresenceControllerState>
     }
     state = state.copyWith(inRoom: null);
     await _writePresence();
-    unawaited(_rtdb.clearInRoom(userId));
+    await _rtdb.clearInRoom(userId);
   }
 
   Future<void> heartbeat() async {
@@ -296,4 +296,3 @@ class PresenceController extends Notifier<PresenceControllerState>
     }
   }
 }
-

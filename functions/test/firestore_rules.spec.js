@@ -17,6 +17,7 @@ const {
   Timestamp,
   collection,
   collectionGroup,
+  deleteField,
   deleteDoc,
   doc,
   getDoc,
@@ -329,6 +330,18 @@ describe("firestore rules", () => {
         ),
         {status: "canceled"},
       ),
+    );
+    await assertFails(
+      getDoc(doc(creatorDb, "stripe_webhook_failures", "evt_private")),
+    );
+    await assertFails(
+      setDoc(doc(creatorDb, "stripe_webhook_failures", "evt_private"), {
+        eventId: "evt_private",
+        status: "pending",
+      }),
+    );
+    await assertFails(
+      getDoc(doc(creatorDb, "stripe_operation_failures", "op_private")),
     );
   });
 
@@ -1630,6 +1643,48 @@ describe("firestore rules", () => {
     // Participant can update
     await assertSucceeds(updateDoc(doc(participantDb, "friend_links", "fl-stranger-1"), {
       users: ["user-A", "user-B"], status: "accepted",
+    }));
+  });
+
+  it("allows only the room host to force mute and the participant to consent to unmute", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "rooms", "room-host-mute"), {
+        hostId: "host-1",
+        ownerId: "host-1",
+        isAdult: false,
+      });
+      await setDoc(doc(db, "rooms", "room-host-mute", "participants", "user-1"), {
+        userId: "user-1",
+        role: "audience",
+        isMuted: false,
+      });
+    });
+
+    const hostDb = testEnv.authenticatedContext("host-1").firestore();
+    const participantDb = testEnv.authenticatedContext("user-1").firestore();
+    const strangerDb = testEnv.authenticatedContext("user-2").firestore();
+    const participantPath = ["rooms", "room-host-mute", "participants", "user-1"];
+
+    await assertFails(updateDoc(doc(participantDb, ...participantPath), {
+      isMuted: true,
+      mutedBy: "user-1",
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(strangerDb, ...participantPath), {
+      isMuted: true,
+      mutedBy: "user-2",
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(hostDb, ...participantPath), {
+      isMuted: true,
+      mutedBy: "host-1",
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(participantDb, ...participantPath), {
+      isMuted: false,
+      mutedBy: deleteField(),
+      updatedAt: serverTimestamp(),
     }));
   });
 });

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:mixvy/features/messaging/models/message_model.dart';
 import 'package:mixvy/features/room/presentation/live_room_screen.dart';
 import 'package:mixvy/features/room/providers/message_providers.dart';
 import 'package:mixvy/features/room/providers/room_firestore_provider.dart';
@@ -277,16 +278,20 @@ void main() {
                 joinedAt: DateTime(2026, 1, 1),
                 lastActiveAt: DateTime(2026, 1, 1),
               ),
-            ),
+            ).asBroadcastStream(),
           ),
           participantsStreamProvider.overrideWith(
-            (ref, roomId) => Stream.value([]),
+            (ref, roomId) => Stream<List<RoomParticipantModel>>.value(const [])
+                .asBroadcastStream(),
           ),
           participantCountProvider.overrideWith((ref, roomId) => 1),
-          roomMessageStreamProvider
-              .overrideWith((ref, roomId) => Stream.value([])),
+          roomMessageStreamProvider.overrideWith(
+            (ref, roomId) => Stream<List<MessageModel>>.value(
+              const [],
+            ).asBroadcastStream(),
+          ),
           hostProvider.overrideWith(
-            (ref, roomId) => Stream.value(Host('host-1')),
+            (ref, roomId) => Stream.value(Host('host-1')).asBroadcastStream(),
           ),
           coHostsProvider.overrideWith((ref, roomId) => const <Cohost>[]),
           roomSessionProvider.overrideWith((ref, roomId) {
@@ -312,6 +317,40 @@ void main() {
     expect(find.byType(LiveRoomScreen), findsOneWidget);
     expect(find.text('Join Queue to Talk'), findsOneWidget);
     expect(find.text('LEAVE'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.binding.setSurfaceSize(const Size(390, 667));
+    await tester.pump();
+
+    final chatInput = find.byKey(const ValueKey('room-chat-input'));
+    expect(chatInput, findsOneWidget);
+    expect(find.byKey(const ValueKey('mobile-room-controls')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('mobile-room-panel-tabs')), findsOneWidget);
+    expect(tester.getRect(chatInput).height, greaterThan(0));
+    expect(tester.getBottomLeft(chatInput).dy, lessThanOrEqualTo(667));
+    expect(tester.takeException(), isNull);
+
+    await tester.binding.setSurfaceSize(const Size(292, 634));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('mobile-room-header')), findsOneWidget);
+    expect(chatInput, findsOneWidget);
+    expect(tester.getRect(chatInput).height, greaterThan(0));
+    expect(tester.getBottomLeft(chatInput).dy, lessThanOrEqualTo(634));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Mic Queue'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const ValueKey('mobile-mic-queue-panel')),
+      findsOneWidget,
+    );
+    expect(chatInput, findsNothing);
+
+    await tester.tap(find.text('Chat'));
+    await tester.pump();
+    expect(chatInput, findsOneWidget);
+    expect(tester.getBottomLeft(chatInput).dy, lessThanOrEqualTo(667));
     expect(tester.takeException(), isNull);
 
     for (final size in [

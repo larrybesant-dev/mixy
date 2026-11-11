@@ -50,6 +50,7 @@ describe("speed dating queue claims", () => {
         matched: true,
         sessionId: "session-1",
         partnerId: undefined,
+        roomId: undefined,
       },
     );
     assert.equal(existingSpeedDatingMatch({matched: false}), null);
@@ -72,12 +73,14 @@ describe("speed dating queue claims", () => {
       uid: "user-1",
       partnerId: "user-2",
       expiresAt: "later",
+      roomRef: ref("rooms/room-1"),
     });
 
     assert.deepEqual(result, {
       matched: true,
       sessionId: "session-1",
       partnerId: "user-2",
+      roomId: "room-1",
     });
     assert.equal(store.documents.get(ownRef.path).matched, true);
     assert.equal(store.documents.get(partnerRef.path).matched, true);
@@ -87,6 +90,8 @@ describe("speed dating queue claims", () => {
       store.writes.filter((write) => write.path === sessionRef.path).length,
       1,
     );
+    assert.equal(store.documents.get(sessionRef.path).roomId, "room-1");
+    assert.equal(store.documents.get("rooms/room-1").isLive, true);
   });
 
   it("returns the original session for a duplicate concurrent claim", async () => {
@@ -107,6 +112,7 @@ describe("speed dating queue claims", () => {
       uid: "user-1",
       partnerId: "user-2",
       expiresAt: "later",
+      roomRef: ref("rooms/room-1"),
     });
     const duplicate = await claimSpeedDatingMatch({
       firestore: store.firestore,
@@ -116,6 +122,7 @@ describe("speed dating queue claims", () => {
       uid: "user-1",
       partnerId: "user-2",
       expiresAt: "later",
+      roomRef: ref("rooms/room-2"),
     });
 
     assert.deepEqual(duplicate, first);
@@ -142,6 +149,7 @@ describe("speed dating queue claims", () => {
       uid: "user-1",
       partnerId: "user-2",
       expiresAt: "later",
+      roomRef: ref("rooms/room-1"),
     });
 
     assert.equal(result, null);

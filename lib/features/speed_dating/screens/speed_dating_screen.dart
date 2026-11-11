@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/services/feature_gate_service.dart';
-import '../../../core/providers/firebase_providers.dart';
 import '../../../core/utils/avatar_url_resolver.dart';
 import '../../profile/profile_view_providers.dart';
 import '../../../shared/widgets/app_page_scaffold.dart';
@@ -17,6 +16,7 @@ import '../../../core/theme.dart';
 import '../models/dating_preferences.dart';
 import '../models/speed_dating_models.dart';
 import '../providers/dating_preferences_provider.dart';
+import '../providers/speed_dating_provider.dart';
 import '../services/speed_dating_service.dart';
 import '../widgets/dating_preferences_sheet.dart';
 
@@ -71,7 +71,7 @@ class _SpeedDatingScreenState extends ConsumerState<SpeedDatingScreen>
   @override
   void initState() {
     super.initState();
-    _service = SpeedDatingService(firestore: ref.read(firestoreProvider));
+    _service = ref.read(speedDatingServiceProvider);
     _startTimer();
   }
 
@@ -116,7 +116,10 @@ class _SpeedDatingScreenState extends ConsumerState<SpeedDatingScreen>
       if (!mounted) return;
 
       if (result.matched && result.sessionId != null) {
-        // Immediate match — watch session for roomId
+        if (result.roomId != null) {
+          _launchQueueRoom(result.roomId!);
+          return;
+        }
         _watchSession(result.sessionId!, uid);
         return;
       }
@@ -130,6 +133,10 @@ class _SpeedDatingScreenState extends ConsumerState<SpeedDatingScreen>
         if (!mounted) return;
         if (entry != null && entry.matched && entry.sessionId != null) {
           _queueSub?.cancel();
+          if (entry.roomId != null) {
+            _launchQueueRoom(entry.roomId!);
+            return;
+          }
           _watchSession(entry.sessionId!, uid);
         }
       });
@@ -162,9 +169,17 @@ class _SpeedDatingScreenState extends ConsumerState<SpeedDatingScreen>
           unawaited(currentSessionSub.cancel());
         }
         _sessionSub = null;
-        context.go('/rooms/room/$roomId');
+        _launchQueueRoom(roomId);
       }
     });
+  }
+
+  void _launchQueueRoom(String roomId) {
+    final normalizedRoomId = roomId.trim();
+    if (!mounted || normalizedRoomId.isEmpty) return;
+    _queueMode = false;
+    _queueSessionId = null;
+    context.go('/rooms/room/$normalizedRoomId');
   }
 
   void _leaveQueueMode() async {

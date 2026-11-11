@@ -739,7 +739,6 @@ service cloud.firestore {
             'userId',
             'role',
             'micOn',
-            'isMuted',
             'cameraOn',
             'camOn',
             'userStatus',
@@ -750,6 +749,32 @@ service cloud.firestore {
             'updatedAt'
           ]);
 
+        // A participant may only clear a host mute through an explicit
+        // microphone action; participants can never mute themselves here.
+        allow update: if signedIn()
+          && participantId == uid()
+          && resource.data.isMuted == true
+          && request.resource.data.isMuted == false
+          && !('mutedBy' in request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'isMuted',
+            'mutedBy',
+            'updatedAt'
+          ]);
+
+        // Only the room host may force a participant's microphone off.
+        allow update: if signedIn()
+          && exists(/databases/$(database)/documents/rooms/$(roomId))
+          && roomDoc(roomId).data.hostId == uid()
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.isMuted == true
+          && request.resource.data.mutedBy == uid()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'isMuted',
+            'mutedBy',
+            'updatedAt'
+          ]);
+
         allow update: if signedIn()
           && exists(/databases/$(database)/documents/rooms/$(roomId))
           && (roomDoc(roomId).data.hostId == uid() || isAdmin())
@@ -757,7 +782,6 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'role',
             'micOn',
-            'isMuted',
             'cameraOn',
             'camOn',
             'isBanned',

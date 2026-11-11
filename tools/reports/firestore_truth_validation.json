@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "startedAt": "2026-11-01T12:30:06.152Z",
-  "finishedAt": "2026-11-01T12:30:10.085Z",
-  "durationMs": 3933,
+  "startedAt": "2026-11-10T10:12:18.039Z",
+  "finishedAt": "2026-11-10T10:12:21.502Z",
+  "durationMs": 3463,
   "sampleSize": 500,
-  "totalScanned": 65,
+  "totalScanned": 92,
   "totalViolations": 0,
   "passed": true,
   "summary": {
@@ -17,15 +17,15 @@
       "violations": 0
     },
     "rooms": {
-      "scanned": 8,
+      "scanned": 9,
       "violations": 0
     },
     "roomParticipants": {
-      "scanned": 39,
+      "scanned": 48,
       "violations": 0
     },
     "follows": {
-      "scanned": 5,
+      "scanned": 22,
       "violations": 0
     },
     "followersSymmetry": {

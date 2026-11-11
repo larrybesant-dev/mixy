@@ -1902,14 +1902,9 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
   }
 
   Future<void> unmuteUser(String userId) async {
-    final normalizedUserId = userId.trim();
-    await _requireModerationAuthority();
-    await _hostControls.unmuteUser(
-      arg,
-      normalizedUserId,
-      actorId: _actorUserId,
+    throw StateError(
+      'Participants must consent by turning their own microphone back on.',
     );
-    _logModerationAction('unmute_user', targetUserId: normalizedUserId);
   }
 
   Future<void> promoteTrustedSpeaker(String userId) async {
@@ -2086,6 +2081,11 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
   Future<void> muteUserToggle(String userId, bool muted) async {
     final normalizedUserId = userId.trim();
     if (normalizedUserId.isEmpty) return;
+    if (!muted) {
+      throw StateError(
+        'Participants must consent by turning their own microphone back on.',
+      );
+    }
     await _requireModerationAuthority();
     await _roomRepository.muteParticipant(
       roomId: arg,
@@ -2172,7 +2172,6 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
     );
   }
 }
-
 
 
 

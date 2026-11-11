@@ -22,8 +22,18 @@ class _FakeCreatorSubscriptionService implements CreatorSubscriptionService {
       overview;
 
   @override
-  Future<String> createCreatorSubscriptionCheckout(String creatorId) async =>
+  Future<String> createCreatorSubscriptionCheckout(
+    String creatorId,
+    String tierId,
+  ) async =>
       'https://checkout.stripe.test/session';
+
+  @override
+  Future<CreatorSubscriptionOverview> changeCreatorSubscriptionTier(
+    String creatorId,
+    String tierId,
+  ) async =>
+      overview;
 
   @override
   Future<String> createStripeConnectOnboardingLink() async =>
@@ -38,8 +48,7 @@ class _FakeCreatorSubscriptionService implements CreatorSubscriptionService {
   @override
   Future<CreatorSubscriptionOverview> saveCreatorSubscriptionOffer({
     required bool enabled,
-    required int monthlyPriceCents,
-    required List<String> benefits,
+    required List<CreatorSubscriptionTier> tiers,
   }) async =>
       overview;
 
@@ -83,6 +92,24 @@ CreatorSubscriptionOverview _overview({required bool isOwner}) {
       monthlyPriceCents: 499,
       currency: 'usd',
       benefits: <String>['Private lounges', 'Subscriber-only updates'],
+      tiers: <CreatorSubscriptionTier>[
+        CreatorSubscriptionTier(
+          id: 'bronze',
+          name: 'Bronze',
+          enabled: true,
+          monthlyPriceCents: 499,
+          currency: 'usd',
+          benefits: <String>['Private lounges', 'Subscriber-only updates'],
+        ),
+        CreatorSubscriptionTier(
+          id: 'silver',
+          name: 'Silver',
+          enabled: true,
+          monthlyPriceCents: 999,
+          currency: 'usd',
+          benefits: <String>['Everything in Bronze', 'Priority access'],
+        ),
+      ],
     ),
     connectOnboardingComplete: true,
     subscriberCount: 7,
@@ -107,7 +134,7 @@ void main() {
     await tester.pumpWidget(buildSubject(_overview(isOwner: true)));
     await tester.pumpAndSettle();
 
-    expect(find.text('Your membership offer'), findsOneWidget);
+    expect(find.text('Your membership tiers'), findsOneWidget);
     expect(find.textContaining('You keep 85%'), findsOneWidget);
     expect(find.text('7 active subscribers'), findsOneWidget);
     expect(find.text('Update offer'), findsOneWidget);
@@ -120,16 +147,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Support this creator'), findsOneWidget);
-    expect(find.text('\$4.99 per month'), findsOneWidget);
+    expect(find.text('\$4.99/mo'), findsOneWidget);
+    expect(find.text('\$9.99/mo'), findsOneWidget);
     expect(find.text('Private lounges'), findsOneWidget);
     expect(
-      find.text('Stripe test checkout is not configured in this build yet.'),
+      find.text('Stripe checkout is not configured in this build yet.'),
       findsOneWidget,
     );
-    final subscribe = tester.widget<FilledButton>(
+    final subscribeButtons = tester.widgetList<FilledButton>(
       find.widgetWithText(FilledButton, 'Subscribe securely'),
     );
-    expect(subscribe.onPressed, isNull);
+    expect(subscribeButtons, hasLength(2));
+    expect(
+        subscribeButtons.every((button) => button.onPressed == null), isTrue);
   });
 
   testWidgets('marketplace displays enabled creator offers', (tester) async {
@@ -162,7 +192,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('CURVE'), findsOneWidget);
-    expect(find.text('\$4.99/month - 7 subscribers'), findsOneWidget);
+    expect(find.text('From \$4.99/month - 7 subscribers'), findsOneWidget);
     expect(find.text('Private lounges'), findsOneWidget);
   });
 }
