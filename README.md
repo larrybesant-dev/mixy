@@ -44,6 +44,10 @@ MixVy is a Flutter social/live-room app with Firebase, Riverpod, payments, moder
   installed native app.
 - Increment the `version` and build number in `pubspec.yaml`, then build:
   - `flutter build apk --release`
+  - `flutter build appbundle --release`
+- Do not add `--no-pub` to release builds after running `flutter pub get`.
+  Release-mode plugin injection must run so test-only native plugins are
+  removed from `GeneratedPluginRegistrant.java`.
 - Install or distribute `build/app/outputs/flutter-apk/app-release.apk`.
 
 ## Stripe Test-Mode Subscriptions
