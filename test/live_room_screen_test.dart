@@ -237,6 +237,7 @@ void main() {
     when(() => rtcService.remoteVideoUids).thenReturn([]);
     when(() => rtcService.isSharingSystemAudio).thenReturn(false);
     when(() => rtcService.supportsCameraSwitch).thenReturn(false);
+    when(() => rtcService.supportsSystemAudioSharing).thenReturn(false);
     await firestore.collection('rooms').doc('room-a').set({
       'hostId': 'host-1',
       'isLocked': false,

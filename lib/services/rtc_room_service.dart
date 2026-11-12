@@ -49,6 +49,7 @@ abstract class RtcRoomService {
   bool get isLocalVideoCapturing;
   bool get isLocalAudioMuted;
   bool get supportsCameraSwitch => false;
+  bool get supportsSystemAudioSharing => false;
 
   /// Current connection state (idle, connecting, connected, degraded, reconnecting, failed).
   /// Updated by the service's internal recovery handler.
@@ -131,8 +132,9 @@ abstract class RtcRoomService {
   Future<void> abortReconnection();
 
   /// Share PC/system audio (Chrome: pick a tab/screen + "Share system audio").
-  /// Default no-op for Agora; only implemented on web via [WebRtcRoomService].
-  Future<void> shareSystemAudio(bool enabled) async {}
+  Future<void> shareSystemAudio(bool enabled) async {
+    throw UnsupportedError('System audio sharing is not supported');
+  }
 
   Future<void> holdLocalAudio() async {
     await publishLocalAudioStream(false);

@@ -2453,20 +2453,8 @@ class _LiveStateBar extends StatelessWidget {
   List<String> _clusterAvatarUrls() {
     final uidMap = <String, String>{};
     for (final room in liveRooms.take(4)) {
-      // Map stage users to their avatars
-      for (var i = 0; i < room.stageUserIds.length; i++) {
-        final uid = room.stageUserIds[i];
-        if (!uidMap.containsKey(uid) && i < room.stageUserAvatarUrls.length) {
-          uidMap[uid] = room.stageUserAvatarUrls[i];
-        }
-      }
-      // Map audience users to their avatars
-      for (var i = 0; i < room.audienceUserIds.length; i++) {
-        final uid = room.audienceUserIds[i];
-        if (!uidMap.containsKey(uid) &&
-            i < room.audienceUserAvatarUrls.length) {
-          uidMap[uid] = room.audienceUserAvatarUrls[i];
-        }
+      for (final entry in room.participantAvatarUrlsById.entries) {
+        uidMap.putIfAbsent(entry.key, () => entry.value);
       }
     }
 

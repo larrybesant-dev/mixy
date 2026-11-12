@@ -59,7 +59,7 @@ class WebRtcRoomService extends RtcRoomService {
   @override
   int get reconnectAttemptCount => _unsupported();
   @override
-  Future<void> shareSystemAudio(bool enabled) async {}
+  Future<void> shareSystemAudio(bool enabled) => _unsupported();
 
   @override
   bool isRemoteSpeaking(int uid) => _unsupported();

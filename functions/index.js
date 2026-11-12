@@ -4933,12 +4933,16 @@ exports.feed = onRequest(
           audienceUserIds: [],
           stageUserAvatarUrls: [],
           audienceUserAvatarUrls: [],
+          participantAvatarUrlsById: {},
         };
         const userId = String(data.userId || participantDoc.id).trim();
         if (!userId) continue;
 
         const role = String(data.role || "audience").trim().toLowerCase();
         const photoUrl = String(data.photoUrl || "").trim();
+        if (photoUrl) {
+          participant.participantAvatarUrlsById[userId] = photoUrl;
+        }
         if (stageRoles.has(role)) {
           participant.stageUserIds.push(userId);
           participant.stageUserAvatarUrls.push(photoUrl);
@@ -4957,6 +4961,7 @@ exports.feed = onRequest(
             audienceUserIds: [],
             stageUserAvatarUrls: [],
             audienceUserAvatarUrls: [],
+            participantAvatarUrlsById: {},
           };
           return {
             id: doc.id,

@@ -323,6 +323,8 @@ class WebRtcRoomService extends RtcRoomService
   bool get isLocalAudioMuted => _localAudioMuted;
   @override
   bool get isSharingSystemAudio => _systemAudioStream != null;
+  @override
+  bool get supportsSystemAudioSharing => true;
 
   @override
   RtcConnectionState get connectionState => _connectionState;

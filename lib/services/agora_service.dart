@@ -122,7 +122,11 @@ class AgoraService extends RtcRoomService with DiagnosticLogger {
   @override
   bool get isSharingSystemAudio => false;
   @override
-  Future<void> shareSystemAudio(bool enabled) async {}
+  Future<void> shareSystemAudio(bool enabled) async {
+    throw UnsupportedError(
+      'System audio sharing is available in the web app only.',
+    );
+  }
 
   @override
   bool isRemoteSpeaking(int uid) => _speakingUids.contains(uid);
@@ -1387,6 +1391,5 @@ class AgoraService extends RtcRoomService with DiagnosticLogger {
     _initialized = false;
   }
 }
-
 
 

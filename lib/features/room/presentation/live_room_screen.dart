@@ -33,6 +33,7 @@ import '../providers/floating_cam_provider.dart';
 import '../providers/camera_viewer_presence_provider.dart';
 import '../providers/room_gift_provider.dart';
 import '../repository/room_repository.dart';
+import '../services/room_session_service.dart';
 import '../widgets/network_health_widget.dart';
 import '../widgets/recovery_badge.dart';
 import '../widgets/connection_failed_overlay.dart';
@@ -846,40 +847,29 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       final currentUser = auth.currentUser;
       if (currentUser == null) return;
 
-      final firestore = ref.read(firestoreProvider);
-      final roomRef = firestore.collection('rooms').doc(widget.roomId);
-
-      // Get current room state to remove matching avatar URL
-      final roomDoc = await roomRef.get();
-      final roomData = roomDoc.data();
-      String? avatarUrlToRemove;
-
-      if (roomData != null) {
-        final audienceIds =
-            List<String>.from(roomData['audienceUserIds'] ?? []);
-        final avatarUrls =
-            List<String>.from(roomData['audienceUserAvatarUrls'] ?? []);
-
-        // Find the index of current user and get matching avatar URL
-        final userIndex = audienceIds.indexOf(currentUser.uid);
-        if (userIndex >= 0 && userIndex < avatarUrls.length) {
-          avatarUrlToRemove = avatarUrls[userIndex];
-        }
+      await ref.read(roomSessionServiceProvider).leaveRoom(
+            roomId: widget.roomId,
+            userId: currentUser.uid,
+          );
+    } catch (error) {
+      final userId = ref.read(firebaseAuthProvider).currentUser?.uid ?? '';
+      logWarning(
+        'Room server cleanup could not be confirmed during exit',
+        metadata: {
+          'room_id': widget.roomId,
+          'user_id': userId,
+          'error': error.toString(),
+        },
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'You left locally, but server cleanup could not be confirmed.',
+            ),
+          ),
+        );
       }
-
-      // Delete participant doc
-      await roomRef.collection('participants').doc(currentUser.uid).delete();
-
-      // Update room
-      await roomRef.update({
-        'audienceUserIds': FieldValue.arrayRemove([currentUser.uid]),
-        if (avatarUrlToRemove != null)
-          'audienceUserAvatarUrls': FieldValue.arrayRemove([avatarUrlToRemove]),
-        'memberCount': FieldValue.increment(-1),
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      debugPrint('Error leaving room: $e');
     } finally {
       _cameraViewerPresenceRevision++;
       final viewerId = ref.read(firebaseAuthProvider).currentUser?.uid;
@@ -1171,18 +1161,31 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   }
 
   Future<void> _toggleAudioSharing(bool enabled) async {
-    ref
-        .read(roomSessionProvider(widget.roomId).notifier)
-        .setAudioSharingEnabled(enabled);
+    final service = ref.read(activeRoomWebRTCProvider(widget.roomId))?.service;
+    if (service?.supportsSystemAudioSharing != true) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'System audio sharing is available in the web app only.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     try {
       await ref
           .read(activeRoomWebRTCProvider(widget.roomId).notifier)
           .toggleSystemAudioSharing(enabled);
-    } catch (e) {
       if (mounted) {
         ref
             .read(roomSessionProvider(widget.roomId).notifier)
-            .setAudioSharingEnabled(!enabled);
+            .setAudioSharingEnabled(enabled);
+      }
+    } catch (e) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Failed to share audio: $e')),
         );
@@ -1241,6 +1244,11 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   }
 
   Future<void> _showAudioOutputControls() {
+    final supportsSharedAudio = ref
+            .read(activeRoomWebRTCProvider(widget.roomId))
+            ?.service
+            ?.supportsSystemAudioSharing ??
+        false;
     return showModalBottomSheet<void>(
       context: context,
       backgroundColor: VelvetNoir.surfaceHigh,
@@ -1327,15 +1335,17 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                         unawaited(_setMicOutputVolume(next));
                       },
                     ),
-                    const SizedBox(height: 12),
-                    buildSlider(
-                      label: 'Shared Audio Output',
-                      icon: Icons.screen_share,
-                      value: _sharedAudioOutputVolume,
-                      onChanged: (next) {
-                        unawaited(_setSharedAudioOutputVolume(next));
-                      },
-                    ),
+                    if (supportsSharedAudio) ...[
+                      const SizedBox(height: 12),
+                      buildSlider(
+                        label: 'Shared Audio Output',
+                        icon: Icons.screen_share,
+                        value: _sharedAudioOutputVolume,
+                        onChanged: (next) {
+                          unawaited(_setSharedAudioOutputVolume(next));
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1988,6 +1998,109 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     }
   }
 
+  Future<void> _runMicQueueAction({
+    required MicAccessRequestModel request,
+    required String actionName,
+    required String successMessage,
+    required Future<void> Function() action,
+  }) async {
+    if (_isMicActionBusy) return;
+    setState(() => _isMicActionBusy = true);
+    try {
+      await action();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(successMessage)),
+        );
+      }
+    } catch (error) {
+      logError(
+        'Mic queue $actionName failed',
+        error: error,
+        metadata: {
+          'room_id': widget.roomId,
+          'request_id': request.id,
+          'requester_id': request.requesterId,
+        },
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not $actionName: $error')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isMicActionBusy = false);
+      }
+    }
+  }
+
+  Future<void> _withdrawMicRequest(MicAccessRequestModel request) {
+    return _runMicQueueAction(
+      request: request,
+      actionName: 'withdraw from the mic queue',
+      successMessage: 'You left the mic queue.',
+      action: () => ref
+          .read(roomControllerProvider(widget.roomId).notifier)
+          .cancelMicRequest(request.id),
+    );
+  }
+
+  Future<void> _approveMicRequest(MicAccessRequestModel request) {
+    return _runMicQueueAction(
+      request: request,
+      actionName: 'approve the mic request',
+      successMessage: 'Mic request approved.',
+      action: () => ref
+          .read(roomControllerProvider(widget.roomId).notifier)
+          .approveMicRequest(request),
+    );
+  }
+
+  Future<void> _denyMicRequest(MicAccessRequestModel request) {
+    return _runMicQueueAction(
+      request: request,
+      actionName: 'deny the mic request',
+      successMessage: 'Mic request denied.',
+      action: () => ref
+          .read(roomControllerProvider(widget.roomId).notifier)
+          .denyMicRequest(request.id),
+    );
+  }
+
+  Future<void> _promoteMicRequest(MicAccessRequestModel request) {
+    return _runMicQueueAction(
+      request: request,
+      actionName: 'promote the mic request',
+      successMessage: 'Mic request moved up.',
+      action: () => ref
+          .read(roomControllerProvider(widget.roomId).notifier)
+          .promoteMicQueueRequest(request.id),
+    );
+  }
+
+  Future<void> _demoteMicRequest(MicAccessRequestModel request) {
+    return _runMicQueueAction(
+      request: request,
+      actionName: 'demote the mic request',
+      successMessage: 'Mic request moved down.',
+      action: () => ref
+          .read(roomControllerProvider(widget.roomId).notifier)
+          .demoteMicQueueRequest(request.id),
+    );
+  }
+
+  Future<void> _dismissMicRequest(MicAccessRequestModel request) {
+    return _runMicQueueAction(
+      request: request,
+      actionName: 'dismiss the mic request',
+      successMessage: 'Mic request dismissed.',
+      action: () => ref
+          .read(roomControllerProvider(widget.roomId).notifier)
+          .dismissMicQueueRequest(request.id),
+    );
+  }
+
   Future<void> _toggleFollowRoom({
     required String roomId,
     required String userId,
@@ -2429,36 +2542,12 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           onJoinQueue:
               _isMicActionBusy ? null : () => _requestMic(currentUserId),
           onLeaveQueue: _isMicActionBusy ? null : _leaveMicQueue,
-          onWithdraw: (request) {
-            sideRef
-                .read(roomControllerProvider(widget.roomId).notifier)
-                .cancelMicRequest(request.id);
-          },
-          onApprove: (request) {
-            sideRef
-                .read(roomControllerProvider(widget.roomId).notifier)
-                .approveMicRequest(request);
-          },
-          onDeny: (request) {
-            sideRef
-                .read(roomControllerProvider(widget.roomId).notifier)
-                .denyMicRequest(request.id);
-          },
-          onPromote: (request) {
-            sideRef
-                .read(roomControllerProvider(widget.roomId).notifier)
-                .promoteMicQueueRequest(request.id);
-          },
-          onDemote: (request) {
-            sideRef
-                .read(roomControllerProvider(widget.roomId).notifier)
-                .demoteMicQueueRequest(request.id);
-          },
-          onDismiss: (request) {
-            sideRef
-                .read(roomControllerProvider(widget.roomId).notifier)
-                .dismissMicQueueRequest(request.id);
-          },
+          onWithdraw: _withdrawMicRequest,
+          onApprove: _approveMicRequest,
+          onDeny: _denyMicRequest,
+          onPromote: _promoteMicRequest,
+          onDemote: _demoteMicRequest,
+          onDismiss: _dismissMicRequest,
         );
       },
     );
@@ -2534,36 +2623,12 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                         ? null
                         : () => _requestMic(currentUserId),
                     onLeaveQueue: _isMicActionBusy ? null : _leaveMicQueue,
-                    onWithdraw: (request) {
-                      sideRef
-                          .read(roomControllerProvider(widget.roomId).notifier)
-                          .cancelMicRequest(request.id);
-                    },
-                    onApprove: (request) {
-                      sideRef
-                          .read(roomControllerProvider(widget.roomId).notifier)
-                          .approveMicRequest(request);
-                    },
-                    onDeny: (request) {
-                      sideRef
-                          .read(roomControllerProvider(widget.roomId).notifier)
-                          .denyMicRequest(request.id);
-                    },
-                    onPromote: (request) {
-                      sideRef
-                          .read(roomControllerProvider(widget.roomId).notifier)
-                          .promoteMicQueueRequest(request.id);
-                    },
-                    onDemote: (request) {
-                      sideRef
-                          .read(roomControllerProvider(widget.roomId).notifier)
-                          .demoteMicQueueRequest(request.id);
-                    },
-                    onDismiss: (request) {
-                      sideRef
-                          .read(roomControllerProvider(widget.roomId).notifier)
-                          .dismissMicQueueRequest(request.id);
-                    },
+                    onWithdraw: _withdrawMicRequest,
+                    onApprove: _approveMicRequest,
+                    onDeny: _denyMicRequest,
+                    onPromote: _promoteMicRequest,
+                    onDemote: _demoteMicRequest,
+                    onDismiss: _dismissMicRequest,
                   );
                 },
               ),
@@ -4098,6 +4163,11 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       speakerIds: roomState.speakerIds,
       isMicEnabled: sessionState.isAudioEnabled,
     );
+    final supportsSystemAudioSharing = ref
+            .watch(activeRoomWebRTCProvider(widget.roomId))
+            ?.service
+            ?.supportsSystemAudioSharing ??
+        false;
     final controls = <Widget>[
       if (!sessionState.hasJoined)
         FilledButton.icon(
@@ -4195,7 +4265,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                 : VelvetNoir.onSurfaceVariant,
           ),
         ),
-        if (canShareAudio) ...[
+        if (canShareAudio && supportsSystemAudioSharing)
           FilledButton.icon(
             onPressed: () => _toggleAudioSharing(
               !sessionState.isAudioSharingEnabled,
@@ -4215,6 +4285,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   : VelvetNoir.onSurfaceVariant,
             ),
           ),
+        if (canShareAudio)
           FilledButton.icon(
             onPressed: _showAudioOutputControls,
             icon: const Icon(Icons.tune),
@@ -4224,7 +4295,6 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
               foregroundColor: VelvetNoir.onSurfaceVariant,
             ),
           ),
-        ],
         FilledButton.icon(
           onPressed: () =>
               RoomGiftPickerSheet.show(context, ref, roomId: room.id),

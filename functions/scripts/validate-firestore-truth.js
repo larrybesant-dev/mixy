@@ -25,6 +25,9 @@
 const admin = require("firebase-admin");
 const fs = require("fs");
 const path = require("path");
+const {
+  getRoomPopulationViolations,
+} = require("./room-population-invariants");
 
 if (!admin.apps.length) {
   admin.initializeApp();
@@ -34,8 +37,14 @@ const db = admin.firestore();
 
 // ── CLI flags ────────────────────────────────────────────────────────────────
 const JSON_MODE = process.argv.includes("--json");
+const ROOMS_ONLY = process.argv.includes("--rooms-only");
+const ALL_DOCUMENTS = process.argv.includes("--all");
 const SAMPLE_IDX = process.argv.indexOf("--sample");
-const SAMPLE = SAMPLE_IDX !== -1 ? parseInt(process.argv[SAMPLE_IDX + 1], 10) || 500 : 500;
+const SAMPLE = ALL_DOCUMENTS
+  ? Number.MAX_SAFE_INTEGER
+  : SAMPLE_IDX !== -1
+    ? parseInt(process.argv[SAMPLE_IDX + 1], 10) || 500
+    : 500;
 
 // ── Violation registry ───────────────────────────────────────────────────────
 const violations = {
@@ -206,14 +215,8 @@ async function checkRooms() {
         addViolation("rooms", p, "missing_hostId_and_ownerId", null);
       }
 
-      if (!Array.isArray(d.stageUserIds)) {
-        addViolation("rooms", p, "stageUserIds_not_array",
-          `got: ${typeof d.stageUserIds}`);
-      }
-
-      if (!Array.isArray(d.audienceUserIds)) {
-        addViolation("rooms", p, "audienceUserIds_not_array",
-          `got: ${typeof d.audienceUserIds}`);
+      for (const violation of getRoomPopulationViolations(d)) {
+        addViolation("rooms", p, violation.rule, violation.details);
       }
 
       // Sample participants subcollection (first 50 per room)
@@ -324,27 +327,39 @@ async function checkFollows() {
 // ── MAIN ─────────────────────────────────────────────────────────────────────
 async function run() {
   const startedAt = new Date();
-  console.log(`[validate-firestore-truth] started=${startedAt.toISOString()} sample=${SAMPLE}`);
+  const sampleLabel = ALL_DOCUMENTS ? "all" : SAMPLE;
+  console.log(
+    `[validate-firestore-truth] started=${startedAt.toISOString()}` +
+    ` sample=${sampleLabel} scope=${ROOMS_ONLY ? "rooms" : "all"}`,
+  );
   console.log("─────────────────────────────────────────────────────────────");
 
-  console.log("[1/4] Checking conversations…");
-  const convScanned = await checkConversations();
-  console.log(`      scanned=${convScanned} violations=${violations.conversations.length}`);
+  let convScanned = 0;
+  let msgScanned = 0;
+  let followsScanned = 0;
 
-  console.log("[2/4] Checking messages…");
-  const msgScanned = await checkMessages();
-  console.log(`      scanned=${msgScanned} violations=${violations.messages.length}`);
+  if (!ROOMS_ONLY) {
+    console.log("[1/4] Checking conversations…");
+    convScanned = await checkConversations();
+    console.log(`      scanned=${convScanned} violations=${violations.conversations.length}`);
+
+    console.log("[2/4] Checking messages…");
+    msgScanned = await checkMessages();
+    console.log(`      scanned=${msgScanned} violations=${violations.messages.length}`);
+  }
 
   console.log("[3/4] Checking rooms + participants…");
   const {scanned: roomScanned, participantsScanned} = await checkRooms();
   console.log(`      rooms scanned=${roomScanned} participants scanned=${participantsScanned}`);
   console.log(`      room violations=${violations.rooms.length} participant violations=${violations.roomParticipants.length}`);
 
-  console.log("[4/4] Checking follows + symmetry…");
-  const followsScanned = await checkFollows();
-  console.log(`      scanned=${followsScanned} flat violations=${violations.follows.length}`);
-  console.log(`      follower symmetry violations=${violations.followersSymmetry.length}`);
-  console.log(`      following symmetry violations=${violations.followingSymmetry.length}`);
+  if (!ROOMS_ONLY) {
+    console.log("[4/4] Checking follows + symmetry…");
+    followsScanned = await checkFollows();
+    console.log(`      scanned=${followsScanned} flat violations=${violations.follows.length}`);
+    console.log(`      follower symmetry violations=${violations.followersSymmetry.length}`);
+    console.log(`      following symmetry violations=${violations.followingSymmetry.length}`);
+  }
 
   const finishedAt = new Date();
   const durationMs = finishedAt - startedAt;
@@ -355,7 +370,8 @@ async function run() {
     startedAt: startedAt.toISOString(),
     finishedAt: finishedAt.toISOString(),
     durationMs,
-    sampleSize: SAMPLE,
+    sampleSize: ALL_DOCUMENTS ? null : SAMPLE,
+    scope: ROOMS_ONLY ? "rooms" : "all",
     totalScanned,
     totalViolations,
     passed: totalViolations === 0,

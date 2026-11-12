@@ -51,6 +51,7 @@ void main() {
 
     test('initializes with firestore', () {
       expect(service, isNotNull);
+      expect(service.supportsSystemAudioSharing, isTrue);
     });
 
     test('can mute and restore incoming room playback', () async {

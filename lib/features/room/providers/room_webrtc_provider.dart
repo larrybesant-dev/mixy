@@ -334,18 +334,24 @@ class RoomWebRTCNotifier extends StateNotifier<RoomWebRTCState?> {
     if (state?.service == null) return;
 
     try {
+      final service = state!.service!;
+      if (!service.supportsSystemAudioSharing) {
+        throw UnsupportedError(
+          'System audio sharing is available in the web app only.',
+        );
+      }
       if (enabled &&
           !RoomPermissions.canShareAudio(
             userId: state!.userId,
             speakerIds: ref.read(roomControllerProvider(roomId)).speakerIds,
-            isMicEnabled: !state!.service!.isLocalAudioMuted,
+            isMicEnabled: !service.isLocalAudioMuted,
           )) {
         throw StateError(
           'Turn on an authorized microphone before sharing audio.',
         );
       }
 
-      await state!.service!.shareSystemAudio(enabled);
+      await service.shareSystemAudio(enabled);
       // No state change needed - the UI watches isSharingSystemAudio on the service
     } catch (e) {
       state = state?.copyWith(error: 'Failed to toggle system audio: $e');
