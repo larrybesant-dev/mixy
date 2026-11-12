@@ -24,7 +24,8 @@ updated.
 | Privacy policy | PASS | `https://mixvy-v2.web.app/privacy.html` returned HTTP 200. |
 | Account deletion page | PASS | `https://mixvy-v2.web.app/account-deletion.html` returned HTTP 200. |
 | Production room population | PASS | All 9 room documents and 48 participant documents satisfy the hardened unique/disjoint population and exact member-count invariants. Legacy positional avatar arrays were migrated to UID-keyed maps. |
-| Firestore security rules | BLOCKED | Hardened rules and 57 passing emulator tests are local and have not been deployed. |
+| Firestore security rules | PASS | Hardened rules and the rolling-client room-join compatibility fix are deployed to `mixvy-v2`; the emulator suite passes 57/57. |
+| Production room entry | PASS | An authenticated deployed-web client joined an existing room without Firestore 4xx responses or permission errors after the compatibility hotfix. |
 | Google Play Data Safety form | BLOCKED | The mapping below is ready, but the live Play Console answers have not been inspected or submitted. |
 | Google Play app-content declarations | BLOCKED | Ads, target audience, content rating, app access, financial features, and health declarations require console confirmation. |
 | Google Play production access | UNVERIFIED | Confirm closed-test eligibility and review status in Play Console. |
@@ -302,8 +303,8 @@ Before public release:
 
 - [x] Production room data normalized and validated with
   `npm --prefix functions run validate:rooms:production`.
-- [ ] Hardened Firestore rules deployed to `mixvy-v2` and smoke-tested.
-- [ ] Current source changes reviewed and committed.
+- [x] Hardened Firestore rules deployed to `mixvy-v2` and smoke-tested.
+- [x] Current source changes reviewed and committed.
 - [ ] Full CI and emulator suites green on the release commit.
 - [ ] Android version code confirmed unused.
 - [ ] Android upload certificate accepted by Play Console.
