@@ -1733,9 +1733,7 @@ describe("firestore rules", () => {
         isAdult: false,
         isLocked: false,
         audienceUserIds: ["listener-1"],
-        audienceUserAvatarUrls: ["listener.png"],
         stageUserIds: ["speaker-1"],
-        stageUserAvatarUrls: ["speaker.png"],
         participantAvatarUrlsById: {
           "listener-1": "listener.png",
           "speaker-1": "speaker.png",
@@ -1800,7 +1798,9 @@ describe("firestore rules", () => {
       );
       transaction.update(roomRef, {
         audienceUserIds: ["listener-1", "attacker-1"],
+        audienceUserAvatarUrls: [],
         stageUserIds: ["speaker-1"],
+        stageUserAvatarUrls: [],
         participantAvatarUrlsById: {
           "listener-1": "listener.png",
           "speaker-1": "speaker.png",

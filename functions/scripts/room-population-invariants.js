@@ -130,10 +130,19 @@ function getRoomPopulationViolations(data) {
     }
   }
 
-  if ("stageUserAvatarUrls" in data || "audienceUserAvatarUrls" in data) {
+  const legacyStageAvatars = data.stageUserAvatarUrls;
+  const legacyAudienceAvatars = data.audienceUserAvatarUrls;
+  const hasInvalidLegacyAvatars =
+    ("stageUserAvatarUrls" in data &&
+      (!Array.isArray(legacyStageAvatars) ||
+        legacyStageAvatars.length > 0)) ||
+    ("audienceUserAvatarUrls" in data &&
+      (!Array.isArray(legacyAudienceAvatars) ||
+        legacyAudienceAvatars.length > 0));
+  if (hasInvalidLegacyAvatars) {
     violations.push({
-      rule: "legacy_positional_avatar_arrays_present",
-      details: "remove stageUserAvatarUrls and audienceUserAvatarUrls",
+      rule: "legacy_positional_avatar_arrays_not_empty",
+      details: "legacy avatar arrays must be absent or empty",
     });
   }
 

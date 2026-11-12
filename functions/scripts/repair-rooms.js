@@ -14,7 +14,8 @@
  *   - memberCount     — exact unique stage + audience population
  *   - participantAvatarUrlsById — UID-keyed avatar snapshot derived from
  *                                  participant documents
- *   - legacy positional avatar arrays are removed
+ *   - legacy positional avatar arrays are retained only as empty compatibility
+ *     tombstones for previously deployed clients
  *
  * rooms/{roomId}/participants/{uid}:
  *   - userId   — if missing, derive from the document ID (which equals uid)
@@ -187,11 +188,13 @@ async function repairRoomDoc(doc, participantDocs, batch) {
     updates.participantAvatarUrlsById =
       population.participantAvatarUrlsById;
   }
-  if ("stageUserAvatarUrls" in data) {
-    updates.stageUserAvatarUrls = admin.firestore.FieldValue.delete();
+  if (!Array.isArray(data.stageUserAvatarUrls) ||
+      data.stageUserAvatarUrls.length > 0) {
+    updates.stageUserAvatarUrls = [];
   }
-  if ("audienceUserAvatarUrls" in data) {
-    updates.audienceUserAvatarUrls = admin.firestore.FieldValue.delete();
+  if (!Array.isArray(data.audienceUserAvatarUrls) ||
+      data.audienceUserAvatarUrls.length > 0) {
+    updates.audienceUserAvatarUrls = [];
   }
 
   if (Object.keys(updates).length > 0) {

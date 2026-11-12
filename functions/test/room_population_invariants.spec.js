@@ -66,7 +66,20 @@ describe("room population invariants", () => {
       "stage_audience_overlap",
       "memberCount_mismatch",
       "avatar_map_contains_inactive_user",
-      "legacy_positional_avatar_arrays_present",
+      "legacy_positional_avatar_arrays_not_empty",
     ]);
+  });
+
+  it("accepts empty legacy arrays as rolling-client tombstones", () => {
+    const violations = getRoomPopulationViolations({
+      stageUserIds: [],
+      audienceUserIds: ["listener-1"],
+      stageUserAvatarUrls: [],
+      audienceUserAvatarUrls: [],
+      participantAvatarUrlsById: {},
+      memberCount: 1,
+    });
+
+    assert.deepEqual(violations, []);
   });
 });

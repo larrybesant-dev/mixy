@@ -574,17 +574,37 @@ service cloud.firestore {
       let oldAvatars = resource.data.get('participantAvatarUrlsById', {});
       let newAvatars =
         request.resource.data.get('participantAvatarUrlsById', {});
+      let changedFields =
+        request.resource.data.diff(resource.data).affectedKeys();
+      let legacyStageAvatars =
+        request.resource.data.get('stageUserAvatarUrls', []);
+      let legacyAudienceAvatars =
+        request.resource.data.get('audienceUserAvatarUrls', []);
       let participantPath =
         /databases/$(database)/documents/rooms/$(roomId)/participants/$(uid());
 
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+      return changedFields.hasOnly([
           'audienceUserIds',
           'stageUserIds',
+          'audienceUserAvatarUrls',
+          'stageUserAvatarUrls',
           'participantAvatarUrlsById',
           'memberCount',
           'updatedAt'
         ])
         && validRoomPopulation(request.resource.data)
+        && (
+          !changedFields.hasAny([
+            'audienceUserAvatarUrls',
+            'stageUserAvatarUrls'
+          ])
+          || (
+            legacyStageAvatars is list
+            && legacyStageAvatars.size() == 0
+            && legacyAudienceAvatars is list
+            && legacyAudienceAvatars.size() == 0
+          )
+        )
         && oldAvatars is map
         && newAvatars is map
         && newAvatars.diff(oldAvatars).affectedKeys().hasOnly([uid()])
