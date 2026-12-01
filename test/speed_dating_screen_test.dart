@@ -1,36 +1,37 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mixvy/features/speed_dating/models/speed_dating_models.dart';
 import 'package:mixvy/features/speed_dating/screens/speed_dating_screen.dart';
 import 'package:mixvy/features/speed_dating/services/speed_dating_service.dart';
 import 'package:mixvy/services/moderation_service.dart';
-import 'package:mocktail/mocktail.dart';
+import 'package:mixvy/services/speed_dating_functions_gateway.dart';
 
-class _MockFirebaseFunctions extends Mock implements FirebaseFunctions {}
+class _FakeSpeedDatingFunctionsGateway implements SpeedDatingFunctionsGateway {
+  _FakeSpeedDatingFunctionsGateway(this.candidates);
 
-class _MockHttpsCallable extends Mock implements HttpsCallable {}
+  final List<Map<String, dynamic>> candidates;
 
-class _MockCallableResult extends Mock
-    implements HttpsCallableResult<Map<String, dynamic>> {}
+  @override
+  Future<Map<String, dynamic>> call(
+    String functionName, [
+    Map<String, dynamic> data = const <String, dynamic>{},
+  ]) async {
+    if (functionName == 'getSpeedDatingCandidates') {
+      return <String, dynamic>{'candidates': candidates};
+    }
+    return const <String, dynamic>{'ok': true};
+  }
+}
 
 SpeedDatingService _buildService(
   FakeFirebaseFirestore firestore, {
   List<Map<String, dynamic>> candidates = const [],
 }) {
-  final functions = _MockFirebaseFunctions();
-  final callable = _MockHttpsCallable();
-  final result = _MockCallableResult();
-  when(() => functions.httpsCallable(any())).thenReturn(callable);
-  when(
-    () => callable.call<Map<String, dynamic>>(),
-  ).thenAnswer((_) async => result);
-  when(() => result.data).thenReturn({'candidates': candidates});
   return SpeedDatingService(
     firestore: firestore,
     moderationService: ModerationService(firestore: firestore),
-    functions: functions,
+    functionsGateway: _FakeSpeedDatingFunctionsGateway(candidates),
   );
 }
 

@@ -47,22 +47,22 @@ class MicQueuePanel extends ConsumerStatefulWidget {
   final ValueChanged<MicAccessRequestModel>? onLeaveQueue;
 
   /// Called when the host taps Approve on a request.
-  final void Function(MicAccessRequestModel request)? onApprove;
+  final Future<void> Function(MicAccessRequestModel request)? onApprove;
 
   /// Called when the host taps Deny on a request.
-  final void Function(MicAccessRequestModel request)? onDeny;
+  final Future<void> Function(MicAccessRequestModel request)? onDeny;
 
   /// Called when the host promotes a requester in queue.
-  final void Function(MicAccessRequestModel request)? onPromote;
+  final Future<void> Function(MicAccessRequestModel request)? onPromote;
 
   /// Called when the host demotes a requester in queue.
-  final void Function(MicAccessRequestModel request)? onDemote;
+  final Future<void> Function(MicAccessRequestModel request)? onDemote;
 
   /// Called when the host dismisses a requester from queue.
-  final void Function(MicAccessRequestModel request)? onDismiss;
+  final Future<void> Function(MicAccessRequestModel request)? onDismiss;
 
   /// Called when the requester lowers their own hand.
-  final void Function(MicAccessRequestModel request)? onWithdraw;
+  final Future<void> Function(MicAccessRequestModel request)? onWithdraw;
 
   @override
   ConsumerState<MicQueuePanel> createState() => _MicQueuePanelState();
@@ -114,7 +114,14 @@ class _MicQueuePanelState extends ConsumerState<MicQueuePanel> {
 
     return requestsAsync.when(
       loading: () => const SizedBox.shrink(),
-      error: (_, e) => const SizedBox.shrink(),
+      error: (_, e) => const Padding(
+        padding: EdgeInsets.all(12),
+        child: Text(
+          'Could not load the mic queue.',
+          style: TextStyle(color: Color(0xFFFF6E84), fontSize: 12),
+          textAlign: TextAlign.center,
+        ),
+      ),
       data: (requests) {
         final pending = requests
             .where((r) => r.status == 'pending' && !r.isExpired)
@@ -314,7 +321,9 @@ class _MicQueuePanelState extends ConsumerState<MicQueuePanel> {
                                 icon: Icons.pan_tool_alt_outlined,
                                 color: const Color(0xFFFFD166),
                                 tooltip: 'Lower hand',
-                                onTap: () => widget.onWithdraw?.call(req),
+                                onTap: () async {
+                                  await widget.onWithdraw?.call(req);
+                                },
                               ),
                             ] else if (widget.isHost) ...[
                               const SizedBox(width: 8),
@@ -322,35 +331,45 @@ class _MicQueuePanelState extends ConsumerState<MicQueuePanel> {
                                 icon: Icons.keyboard_arrow_up_rounded,
                                 color: const Color(0xFFD4A853),
                                 tooltip: 'Promote in queue',
-                                onTap: () => widget.onPromote?.call(req),
+                                onTap: () async {
+                                  await widget.onPromote?.call(req);
+                                },
                               ),
                               const SizedBox(width: 2),
                               _IconBtn(
                                 icon: Icons.keyboard_arrow_down_rounded,
                                 color: const Color(0xFFB09080),
                                 tooltip: 'Demote in queue',
-                                onTap: () => widget.onDemote?.call(req),
+                                onTap: () async {
+                                  await widget.onDemote?.call(req);
+                                },
                               ),
                               const SizedBox(width: 2),
                               _IconBtn(
                                 icon: Icons.check,
                                 color: const Color(0xFF4CAF50),
                                 tooltip: 'Approve',
-                                onTap: () => widget.onApprove?.call(req),
+                                onTap: () async {
+                                  await widget.onApprove?.call(req);
+                                },
                               ),
                               const SizedBox(width: 4),
                               _IconBtn(
                                 icon: Icons.close,
                                 color: const Color(0xFFFF6E84),
                                 tooltip: 'Deny',
-                                onTap: () => widget.onDeny?.call(req),
+                                onTap: () async {
+                                  await widget.onDeny?.call(req);
+                                },
                               ),
                               const SizedBox(width: 2),
                               _IconBtn(
                                 icon: Icons.delete_outline,
                                 color: const Color(0xFF7D6D63),
                                 tooltip: 'Dismiss',
-                                onTap: () => widget.onDismiss?.call(req),
+                                onTap: () async {
+                                  await widget.onDismiss?.call(req);
+                                },
                               ),
                             ],
                           ],
@@ -382,7 +401,7 @@ class _IconBtn extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String tooltip;
-  final VoidCallback onTap;
+  final Future<void> Function() onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -390,7 +409,9 @@ class _IconBtn extends StatelessWidget {
       message: tooltip,
       child: InkWell(
         borderRadius: BorderRadius.circular(4),
-        onTap: onTap,
+        onTap: () async {
+          await onTap();
+        },
         child: Padding(
           padding: const EdgeInsets.all(3),
           child: Icon(icon, color: color, size: 15),

@@ -86,7 +86,11 @@ void main() {
   testWidgets('offers a return path while room audio remains connected', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
     var returnedToRoom = false;
+    var leftRoom = false;
 
     await tester.pumpWidget(
       ProviderScope(
@@ -99,6 +103,8 @@ void main() {
             showBetaFeedback: false,
             onBetaFeedbackSelected: () {},
             activeRoomId: 'room-a',
+            activeRoomName: 'Chilly Chill',
+            onLeaveRoom: () => leftRoom = true,
             onReturnToRoom: () => returnedToRoom = true,
             child: const ColoredBox(color: Color(0xFF0D0A0C)),
           ),
@@ -106,7 +112,14 @@ void main() {
       ),
     );
 
-    expect(find.text('You are still connected to a room'), findsOneWidget);
+    expect(
+      find.text('You are still connected to Chilly Chill'),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('leave-active-room-button')),
+    );
+    expect(leftRoom, isTrue);
     await tester.tap(
       find.byKey(const ValueKey<String>('return-to-room-button')),
     );

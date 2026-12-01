@@ -30,6 +30,7 @@ const {
   getCreatorSubscriptionOverviewHandler,
   saveCreatorSubscriptionOfferHandler,
   createCreatorSubscriptionCheckoutHandler,
+  changeCreatorSubscriptionTierHandler,
   cancelCreatorSubscriptionHandler,
   handleCreatorSubscriptionCheckoutCompleted,
   handleCreatorSubscriptionChanged,
@@ -39,6 +40,8 @@ const {
   listCreatorSubscriberUpdatesHandler,
   reportCreatorSubscriberUpdateHandler,
   reconcileCreatorSubscriptionsHandler,
+  retryFailedStripeWebhooksHandler,
+  withStripeRetry,
 } = paymentFunctions.__testing;
 
 describe("Stripe environment guard", () => {
@@ -96,6 +99,8 @@ function createFirestoreDouble(initialUsers = {}) {
   const logs = new Map();
   const stripeConnectAccounts = new Map();
   const stripeWebhookEvents = new Map();
+  const stripeWebhookFailures = new Map();
+  const stripeOperationFailures = new Map();
   const entitlementEvents = new Map();
   const refundRequests = new Map();
   const referralCodes = new Map();
@@ -124,6 +129,8 @@ function createFirestoreDouble(initialUsers = {}) {
       case "logs": return logs;
       case "stripe_connect_accounts": return stripeConnectAccounts;
       case "stripe_webhook_events": return stripeWebhookEvents;
+      case "stripe_webhook_failures": return stripeWebhookFailures;
+      case "stripe_operation_failures": return stripeOperationFailures;
       case "entitlement_events": return entitlementEvents;
       case "refund_requests": return refundRequests;
       case "referral_codes": return referralCodes;
@@ -595,6 +602,19 @@ describe("Creator subscriptions", () => {
           };
         },
       },
+      products: {
+        async create(payload) {
+          return {id: `prod_${payload.metadata.tierId}`};
+        },
+      },
+      prices: {
+        async create(payload) {
+          return {
+            id: `price_${payload.metadata.tierId}_${payload.unit_amount}`,
+            unit_amount: payload.unit_amount,
+          };
+        },
+      },
     };
   }
 
@@ -613,6 +633,17 @@ describe("Creator subscriptions", () => {
       monthlyPriceCents: 599,
       currency: "usd",
       benefits: ["Subscriber badge", "Exclusive posts"],
+      stripeProductId: "prod_bronze",
+      stripePriceId: "price_bronze_599",
+      tiers: [{
+        id: "bronze",
+        name: "Bronze",
+        enabled: true,
+        monthlyPriceCents: 599,
+        benefits: ["Subscriber badge", "Exclusive posts"],
+        stripeProductId: "prod_bronze",
+        stripePriceId: "price_bronze_599",
+      }],
     });
   }
 
@@ -661,8 +692,20 @@ describe("Creator subscriptions", () => {
 
     const result = await saveCreatorSubscriptionOfferHandler(makeRequest({
       enabled: true,
-      monthlyPriceCents: 999,
-      benefits: ["  Exclusive posts  ", "Subscriber badge"],
+      tiers: [
+        {
+          id: "bronze",
+          enabled: true,
+          monthlyPriceCents: 999,
+          benefits: ["  Exclusive posts  ", "Subscriber badge"],
+        },
+        {
+          id: "silver",
+          enabled: true,
+          monthlyPriceCents: 1999,
+          benefits: ["Priority access"],
+        },
+      ],
     }, "creator-save"), {
       firestore,
       stripeClient: completeConnectStripe(),
@@ -682,6 +725,26 @@ describe("Creator subscriptions", () => {
       monthlyPriceCents: 999,
       currency: "usd",
       benefits: ["Exclusive posts", "Subscriber badge"],
+      tiers: [
+        {
+          id: "bronze",
+          name: "Bronze",
+          enabled: true,
+          monthlyPriceCents: 999,
+          currency: "usd",
+          benefits: ["Exclusive posts", "Subscriber badge"],
+          stripePriceId: "price_bronze_999",
+        },
+        {
+          id: "silver",
+          name: "Silver",
+          enabled: true,
+          monthlyPriceCents: 1999,
+          currency: "usd",
+          benefits: ["Priority access"],
+          stripePriceId: "price_silver_1999",
+        },
+      ],
     });
     assert.equal(result.isOwner, true);
     assert.equal(result.connectStatus.onboardingComplete, true);
@@ -691,6 +754,7 @@ describe("Creator subscriptions", () => {
         .doc("creator-save").get();
     assert.equal(stored.data().platformFeePercent, 15);
     assert.equal(stored.data().currency, "usd");
+    assert.equal(stored.data().tiers.length, 2);
   });
 
   it("creates monthly destination Checkout with a 15 percent fee", async () => {
@@ -713,15 +777,13 @@ describe("Creator subscriptions", () => {
 
     const result = await createCreatorSubscriptionCheckoutHandler(makeRequest({
       creatorId: "creator-1",
+      tierId: "bronze",
       idempotencyKey: "checkout-attempt-1",
     }, "subscriber-checkout"), {firestore, stripeClient});
 
     assert.equal(result.url, "https://checkout.stripe.test/session");
     assert.equal(capturedPayload.mode, "subscription");
-    assert.equal(capturedPayload.line_items[0].price_data.unit_amount, 599);
-    assert.deepEqual(capturedPayload.line_items[0].price_data.recurring, {
-      interval: "month",
-    });
+    assert.equal(capturedPayload.line_items[0].price, "price_bronze_599");
     assert.equal(capturedPayload.subscription_data.application_fee_percent, 15);
     assert.equal(
         capturedPayload.subscription_data.transfer_data.destination,
@@ -731,8 +793,264 @@ describe("Creator subscriptions", () => {
       productType: "creator_subscription",
       subscriberId: "subscriber-checkout",
       creatorId: "creator-1",
+      tierId: "bronze",
+      tierName: "Bronze",
+      tierPriceCents: "599",
     });
     assert.match(capturedOptions.idempotencyKey, /checkout-attempt-1$/);
+  });
+
+  it("retries transient Stripe failures and preserves validation errors", async () => {
+    let attempts = 0;
+    const delays = [];
+    const result = await withStripeRetry(async () => {
+      attempts += 1;
+      if (attempts < 3) {
+        const error = new Error("Stripe unavailable");
+        error.type = "StripeConnectionError";
+        throw error;
+      }
+      return "recovered";
+    }, {
+      sleep: async (delay) => delays.push(delay),
+    });
+    assert.equal(result, "recovered");
+    assert.equal(attempts, 3);
+    assert.deepEqual(delays, [100, 200]);
+
+    await assert.rejects(
+        () => withStripeRetry(async () => {
+          const error = new Error("Invalid price");
+          error.type = "StripeInvalidRequestError";
+          throw error;
+        }, {sleep: async () => {}}),
+        /Invalid price/,
+    );
+  });
+
+  it("rejects unordered enabled tiers", async () => {
+    await assert.rejects(
+        () => saveCreatorSubscriptionOfferHandler(makeRequest({
+          enabled: true,
+          tiers: [
+            {
+              id: "bronze",
+              enabled: true,
+              monthlyPriceCents: 1599,
+              benefits: ["Bronze benefit"],
+            },
+            {
+              id: "silver",
+              enabled: true,
+              monthlyPriceCents: 999,
+              benefits: ["Silver benefit"],
+            },
+          ],
+        }, "creator-order"), {
+          firestore: createFirestoreDouble(),
+          stripeClient: completeConnectStripe(),
+        }),
+        (error) => error?.code === "invalid-argument",
+    );
+  });
+
+  it("prorates upgrades and schedules downgrades for renewal", async () => {
+    const firestore = createFirestoreDouble();
+    await seedCreatorOffer(firestore, "creator-tier-change");
+    await firestore.collection("creator_subscription_settings")
+        .doc("creator-tier-change").set({
+          creatorId: "creator-tier-change",
+          enabled: true,
+          monthlyPriceCents: 599,
+          benefits: ["Bronze"],
+          tiers: [
+            {
+              id: "bronze",
+              name: "Bronze",
+              enabled: true,
+              monthlyPriceCents: 599,
+              benefits: ["Bronze"],
+              stripeProductId: "prod_bronze",
+              stripePriceId: "price_bronze_599",
+            },
+            {
+              id: "silver",
+              name: "Silver",
+              enabled: true,
+              monthlyPriceCents: 1299,
+              benefits: ["Silver"],
+              stripeProductId: "prod_silver",
+              stripePriceId: "price_silver_1299",
+            },
+            {
+              id: "gold",
+              name: "Gold",
+              enabled: true,
+              monthlyPriceCents: 2499,
+              benefits: ["Gold"],
+              stripeProductId: "prod_gold",
+              stripePriceId: "price_gold_2499",
+            },
+          ],
+        });
+    const subscriptionRef = firestore.collection("creator_subscriptions")
+        .doc("subscriber-tier_creator-tier-change");
+    await subscriptionRef.set({
+      subscriberId: "subscriber-tier",
+      creatorId: "creator-tier-change",
+      stripeSubscriptionId: "sub_tier",
+      status: "active",
+      tierId: "bronze",
+      tierName: "Bronze",
+      monthlyPriceCents: 599,
+    });
+    let currentTier = {
+      id: "bronze",
+      name: "Bronze",
+      amount: 599,
+      priceId: "price_bronze_599",
+      pendingTierId: "",
+    };
+    const updates = [];
+    const stripeClient = {
+      subscriptions: {
+        async retrieve() {
+          return {
+            id: "sub_tier",
+            customer: "cus_tier",
+            status: "active",
+            current_period_end: 1800000000,
+            cancel_at_period_end: false,
+            metadata: {
+              productType: "creator_subscription",
+              subscriberId: "subscriber-tier",
+              creatorId: "creator-tier-change",
+              tierId: currentTier.id,
+              tierName: currentTier.name,
+              tierPriceCents: `${currentTier.amount}`,
+              pendingTierId: currentTier.pendingTierId,
+            },
+            items: {
+              data: [{
+                id: "si_tier",
+                price: {
+                  id: currentTier.priceId,
+                  unit_amount: currentTier.amount,
+                },
+              }],
+            },
+          };
+        },
+        async update(id, payload, options) {
+          updates.push({id, payload, options});
+          const priceId = payload.items[0].price;
+          const amount = priceId.includes("silver") ? 1299 : 2499;
+          currentTier = {
+            id: payload.metadata.tierId,
+            name: payload.metadata.tierName,
+            amount: Number(payload.metadata.tierPriceCents),
+            priceId,
+            pendingTierId: payload.metadata.pendingTierId,
+          };
+          return {
+            id,
+            customer: "cus_tier",
+            status: "active",
+            current_period_end: 1800000000,
+            cancel_at_period_end: false,
+            metadata: payload.metadata,
+            items: {
+              data: [{
+                id: "si_tier",
+                price: {id: priceId, unit_amount: amount},
+              }],
+            },
+          };
+        },
+      },
+    };
+
+    const upgrade = await changeCreatorSubscriptionTierHandler(makeRequest({
+      creatorId: "creator-tier-change",
+      tierId: "gold",
+      idempotencyKey: "upgrade-1",
+    }, "subscriber-tier"), {firestore, stripeClient});
+    assert.equal(upgrade.changeType, "upgraded");
+    assert.equal(updates[0].payload.proration_behavior, "always_invoice");
+    assert.equal(updates[0].payload.payment_behavior, "error_if_incomplete");
+    assert.equal(upgrade.subscription.tierId, "gold");
+
+    await subscriptionRef.set({
+      tierId: "gold",
+      tierName: "Gold",
+      monthlyPriceCents: 2499,
+      pendingTierId: null,
+    }, {merge: true});
+    currentTier = {
+      id: "gold",
+      name: "Gold",
+      amount: 2499,
+      priceId: "price_gold_2499",
+      pendingTierId: "",
+    };
+    const downgrade = await changeCreatorSubscriptionTierHandler(makeRequest({
+      creatorId: "creator-tier-change",
+      tierId: "silver",
+      idempotencyKey: "downgrade-1",
+    }, "subscriber-tier"), {firestore, stripeClient});
+    assert.equal(downgrade.changeType, "downgrade_scheduled");
+    assert.equal(updates[1].payload.proration_behavior, "none");
+    assert.equal(updates[1].payload.metadata.tierId, "gold");
+    assert.equal(updates[1].payload.metadata.pendingTierId, "silver");
+  });
+
+  it("recovers persisted webhook failures", async () => {
+    const firestore = createFirestoreDouble();
+    await firestore.collection("stripe_webhook_failures").doc("evt_retry").set({
+      eventId: "evt_retry",
+      eventType: "customer.subscription.updated",
+      attemptCount: 1,
+      status: "pending",
+      nextRetryAt: 0,
+    });
+    const stripeClient = {
+      events: {
+        async retrieve() {
+          return {
+            id: "evt_retry",
+            type: "customer.subscription.updated",
+            data: {
+              object: {
+                id: "sub_retry",
+                customer: "cus_retry",
+                status: "active",
+                current_period_end: 1800000000,
+                cancel_at_period_end: false,
+                metadata: {
+                  productType: "creator_subscription",
+                  subscriberId: "subscriber-retry",
+                  creatorId: "creator-retry",
+                  tierId: "bronze",
+                  tierName: "Bronze",
+                  tierPriceCents: "599",
+                },
+              },
+            },
+          };
+        },
+      },
+    };
+    const result = await retryFailedStripeWebhooksHandler({
+      firestore,
+      stripeClient,
+    });
+    assert.deepEqual(result, {processed: 1, recovered: 1, failed: 0});
+    const failure = await firestore.collection("stripe_webhook_failures")
+        .doc("evt_retry").get();
+    assert.equal(failure.exists, false);
+    const subscription = await firestore.collection("creator_subscriptions")
+        .doc("subscriber-retry_creator-retry").get();
+    assert.equal(subscription.data().tierId, "bronze");
   });
 
   it("rejects self-subscription and duplicate active subscriptions", async () => {
@@ -904,6 +1222,10 @@ describe("Creator subscriptions", () => {
       status: "active",
       currentPeriodEnd: 1800000100,
       cancelAtPeriodEnd: true,
+      tierId: "bronze",
+      tierName: "Bronze",
+      monthlyPriceCents: null,
+      pendingTierId: null,
     });
     assert.equal(result.subscriberCount, 1);
     assert.deepEqual(updatePayload, {
@@ -952,6 +1274,10 @@ describe("Creator subscriptions", () => {
       status: "active",
       currentPeriodEnd: 1800000200,
       cancelAtPeriodEnd: false,
+      tierId: "bronze",
+      tierName: "Bronze",
+      monthlyPriceCents: null,
+      pendingTierId: null,
     });
     assert.equal(overview.subscriberCount, 1);
     assert.equal(overview.analytics, null);
@@ -998,6 +1324,7 @@ describe("Creator subscriptions", () => {
       "currency",
       "enabled",
       "monthlyPriceCents",
+      "tiers",
     ]);
     assert.equal("accountId" in result.creators[0], false);
     assert.equal(JSON.stringify(result).includes("acct_creator"), false);

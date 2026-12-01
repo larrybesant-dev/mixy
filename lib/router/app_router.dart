@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:mixvy/presentation/rooms/browser/room_browser_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -70,11 +72,16 @@ import 'package:mixvy/presentation/providers/user_provider.dart';
 import 'package:mixvy/presentation/screens/settings_screen.dart';
 import 'package:mixvy/features/room/presentation/call_screen.dart';
 import 'package:mixvy/features/room/presentation/live_room_screen.dart';
+import 'package:mixvy/features/room/providers/camera_viewer_presence_provider.dart';
+import 'package:mixvy/features/room/providers/participant_providers.dart';
 import 'package:mixvy/features/room/providers/room_session_provider.dart';
+import 'package:mixvy/features/room/providers/room_webrtc_provider.dart';
+import 'package:mixvy/features/room/room_controller.dart';
 import 'package:mixvy/features/dashboard/dashboard_screen.dart';
 import 'package:mixvy/features/messaging/screens/messages_screen.dart';
 import 'package:mixvy/features/messaging/providers/messenger_window_provider.dart';
 import 'package:mixvy/shared/widgets/primary_navigation_shell.dart';
+import 'package:mixvy/services/diagnostic_logger.dart';
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>(
   debugLabel: 'mixvy-root-navigator',
@@ -83,6 +90,74 @@ final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>(
 String? _profileDeepLinkLock;
 DateTime? _profileDeepLinkLockSetAt;
 const Duration _profileDeepLinkLockTtl = Duration(seconds: 25);
+
+final _activeRoomLeaveInProgressProvider = StateProvider.autoDispose<bool>(
+  (ref) => false,
+);
+
+class _RouterDiagnosticLogger with DiagnosticLogger {}
+
+final _routerDiagnosticLogger = _RouterDiagnosticLogger();
+
+Future<void> _leaveActiveRoomFromShell({
+  required BuildContext context,
+  required WidgetRef ref,
+  required String roomId,
+  required String userId,
+}) async {
+  final progress = ref.read(_activeRoomLeaveInProgressProvider.notifier);
+  if (ref.read(_activeRoomLeaveInProgressProvider)) return;
+  progress.state = true;
+  Object? leaveError;
+  try {
+    if (userId.isNotEmpty) {
+      await ref
+          .read(cameraViewerPresenceServiceProvider)
+          .clearActiveViews(roomId: roomId, viewerId: userId);
+    }
+    await ref.read(roomControllerProvider(roomId).notifier).leaveRoom();
+  } catch (error, stackTrace) {
+    leaveError = error;
+    _routerDiagnosticLogger.logError(
+      'Failed to leave active room from navigation banner',
+      error: error,
+      metadata: {
+        'room_id': roomId,
+        'user_id': userId,
+        'stack_trace': stackTrace.toString(),
+      },
+    );
+  } finally {
+    try {
+      await ref.read(activeRoomWebRTCProvider(roomId).notifier).disconnect();
+    } catch (error, stackTrace) {
+      leaveError ??= error;
+      _routerDiagnosticLogger.logError(
+        'Failed to disconnect active room media from navigation banner',
+        error: error,
+        metadata: {
+          'room_id': roomId,
+          'user_id': userId,
+          'stack_trace': stackTrace.toString(),
+        },
+      );
+    }
+    ref.read(roomSessionProvider(roomId).notifier).reset();
+    if (ref.read(activeRoomIdProvider) == roomId) {
+      ref.read(activeRoomIdProvider.notifier).state = null;
+    }
+    progress.state = false;
+  }
+  if (leaveError != null && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'You disconnected, but some room cleanup could not be completed.',
+        ),
+      ),
+    );
+  }
+}
 
 bool _isTargetedProfileDeepLink(String path) {
   if (path == '/profile/edit') {
@@ -866,6 +941,13 @@ class _CustomShell extends ConsumerWidget {
     final showBetaFeedback =
         ref.watch(isBetaTesterProvider).valueOrNull ?? false;
     final activeRoomId = ref.watch(activeRoomIdProvider);
+    final isLeavingActiveRoom = ref.watch(_activeRoomLeaveInProgressProvider);
+    final activeRoomMap = activeRoomId == null
+        ? null
+        : ref.watch(roomDocStreamProvider(activeRoomId)).valueOrNull;
+    final activeRoomName = activeRoomMap == null
+        ? null
+        : RoomModel.fromJson(activeRoomMap, activeRoomId!).name;
 
     // Simply use the initialIndex provided by the route
     // This is the most reliable way to determine which tab to display
@@ -892,6 +974,18 @@ class _CustomShell extends ConsumerWidget {
       showBetaFeedback: showBetaFeedback,
       onBetaFeedbackSelected: () => context.go('/beta-feedback'),
       activeRoomId: activeRoomId,
+      activeRoomName: activeRoomName,
+      isLeavingRoom: isLeavingActiveRoom,
+      onLeaveRoom: activeRoomId == null || isLeavingActiveRoom
+          ? null
+          : () => unawaited(
+                _leaveActiveRoomFromShell(
+                  context: context,
+                  ref: ref,
+                  roomId: activeRoomId,
+                  userId: uid,
+                ),
+              ),
       onReturnToRoom: activeRoomId == null
           ? null
           : () => context.go('/rooms/room/$activeRoomId'),

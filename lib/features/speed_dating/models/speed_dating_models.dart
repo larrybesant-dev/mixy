@@ -115,10 +115,12 @@ class SpeedDatingQueueResult {
   final bool matched;
   final String? sessionId;
   final String? partnerId;
+  final String? roomId;
 
   const SpeedDatingQueueResult({
     required this.matched,
     this.sessionId,
     this.partnerId,
+    this.roomId,
   });
 }

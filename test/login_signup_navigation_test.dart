@@ -27,14 +27,6 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    // Suppress overflow warnings from the glassmorphic login layout in tests
-    final originalHandler = FlutterError.onError;
-    FlutterError.onError = (details) {
-      if (details.exceptionAsString().contains('overflowed')) return;
-      originalHandler?.call(details);
-    };
-    addTearDown(() => FlutterError.onError = originalHandler);
-
     final router = GoRouter(
       initialLocation: '/login',
       routes: [
@@ -65,7 +57,8 @@ void main() {
     emitAuthState(null);
     await tester.pump();
 
-    expect(find.text('CONTINUE WITH GOOGLE'), findsNothing);
+    expect(tester.takeException(), isNull);
+    expect(find.text('CONTINUE WITH GOOGLE'), findsOneWidget);
     expect(find.text('SIGN UP'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
     // Guest mode is not supported — ENTER AS GUEST button does not exist.

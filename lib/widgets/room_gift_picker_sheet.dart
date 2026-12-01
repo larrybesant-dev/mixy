@@ -7,8 +7,17 @@ import '../features/room/providers/room_gift_provider.dart';
 import '../features/room/providers/free_gift_allowance_provider.dart';
 import '../features/room/providers/room_session_provider.dart';
 import '../presentation/providers/user_provider.dart';
+import '../presentation/providers/wallet_provider.dart';
 import '../core/theme.dart';
 import 'buy_coin_modal.dart';
+
+bool canSendRoomGift({
+  required int freeGiftsRemaining,
+  required int coinBalance,
+  required int coinCost,
+}) {
+  return freeGiftsRemaining > 0 || coinBalance >= coinCost;
+}
 
 /// A bottom sheet for picking and sending a room gift with recipient selection.
 ///
@@ -66,11 +75,15 @@ class _RoomGiftPickerSheetContentState
     final currentUser = ref.read(userProvider);
     if (currentUser == null) return;
 
-    final allowance = ref.read(freeGiftAllowanceProvider).value;
+    final allowance = ref.read(freeGiftAllowanceProvider).valueOrNull;
+    final wallet = ref.read(walletDetailsProvider).valueOrNull;
+    final canSend = canSendRoomGift(
+      freeGiftsRemaining: allowance?.remainingToday ?? 0,
+      coinBalance: wallet?.coinBalance ?? 0,
+      coinCost: gift.coinCost,
+    );
 
-    // Check if user has allowance or sufficient coins
-    if (allowance == null || !allowance.canSendFreeGift) {
-      // No free gifts remaining - check if user has coins to pay
+    if (!canSend) {
       if (mounted) {
         setState(() => _errorMessage = 'no_free_gifts_no_coins');
       }

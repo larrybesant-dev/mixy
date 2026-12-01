@@ -24,24 +24,48 @@ class CreatorSubscriptionScreen extends ConsumerStatefulWidget {
 
 class _CreatorSubscriptionScreenState
     extends ConsumerState<CreatorSubscriptionScreen> {
-  final _priceController = TextEditingController();
-  final _benefitsController = TextEditingController();
+  static const _tierIds = <String>['bronze', 'silver', 'gold'];
+  static const _tierNames = <String, String>{
+    'bronze': 'Bronze',
+    'silver': 'Silver',
+    'gold': 'Gold',
+  };
+  static const _defaultTierPrices = <String, String>{
+    'bronze': '4.99',
+    'silver': '9.99',
+    'gold': '19.99',
+  };
+  late final Map<String, TextEditingController> _priceControllers;
+  late final Map<String, TextEditingController> _benefitsControllers;
+  final Map<String, bool> _tierEnabled = <String, bool>{
+    'bronze': true,
+    'silver': false,
+    'gold': false,
+  };
   Future<CreatorSubscriptionOverview>? _overviewFuture;
   Future<List<CreatorSubscriberUpdate>>? _updatesFuture;
   String? _creatorId;
   bool _working = false;
+  bool _formInitialized = false;
 
   bool get _checkoutConfigured {
     final key = AppEnv.stripePublishableKey.trim();
-    return kPaymentsEnabled && key.startsWith('pk_test_');
+    return kPaymentsEnabled &&
+        (key.startsWith('pk_test_') || key.startsWith('pk_live_'));
   }
 
   @override
   void initState() {
     super.initState();
+    _priceControllers = <String, TextEditingController>{
+      for (final tierId in _tierIds)
+        tierId: TextEditingController(text: _defaultTierPrices[tierId]),
+    };
+    _benefitsControllers = <String, TextEditingController>{
+      for (final tierId in _tierIds) tierId: TextEditingController(),
+    };
     _creatorId =
-        (widget.creatorId ??
-                ref.read(firebaseAuthProvider).currentUser?.uid)
+        (widget.creatorId ?? ref.read(firebaseAuthProvider).currentUser?.uid)
             ?.trim();
     if ((_creatorId ?? '').isNotEmpty) {
       _overviewFuture = _loadOverview();
@@ -49,18 +73,23 @@ class _CreatorSubscriptionScreenState
   }
 
   Future<CreatorSubscriptionOverview> _loadOverview() async {
-    final overview = await ref
-        .read(creatorSubscriptionServiceProvider)
-        .getCreatorSubscriptionOverview(_creatorId!);
-    if (overview.isOwner) {
-      _priceController.text = (overview.offer.monthlyPriceCents / 100)
-          .toStringAsFixed(2);
-      _benefitsController.text = overview.offer.benefits.join('\n');
+    final provider = creatorSubscriptionOverviewProvider(_creatorId!);
+    final overview = await ref.read(provider.future);
+    if (overview.isOwner && !_formInitialized) {
+      for (final tier in overview.offer.tiers) {
+        if (!_tierIds.contains(tier.id)) continue;
+        _tierEnabled[tier.id] = tier.enabled;
+        _priceControllers[tier.id]!.text =
+            (tier.monthlyPriceCents / 100).toStringAsFixed(2);
+        _benefitsControllers[tier.id]!.text = tier.benefits.join('\n');
+      }
+      _formInitialized = true;
     }
     return overview;
   }
 
   void _refresh() {
+    ref.invalidate(creatorSubscriptionOverviewProvider(_creatorId!));
     setState(() {
       _overviewFuture = _loadOverview();
       _updatesFuture = null;
@@ -157,20 +186,47 @@ class _CreatorSubscriptionScreenState
   }
 
   Future<void> _saveOffer(bool enabled) async {
-    final price = double.tryParse(_priceController.text.trim());
-    final priceCents = price == null ? null : (price * 100).round();
-    if (priceCents == null || priceCents < 299 || priceCents > 999) {
-      _showMessage('Choose a monthly price from \$2.99 to \$9.99.');
-      return;
+    final tiers = <CreatorSubscriptionTier>[];
+    var previousEnabledPrice = 0;
+    for (final tierId in _tierIds) {
+      final price = double.tryParse(_priceControllers[tierId]!.text.trim());
+      final priceCents = price == null ? null : (price * 100).round();
+      if (priceCents == null || priceCents < 299 || priceCents > 4999) {
+        _showMessage(
+          '${_tierNames[tierId]} must cost between \$2.99 and \$49.99.',
+        );
+        return;
+      }
+      final benefits = _benefitsControllers[tierId]!
+          .text
+          .split('\n')
+          .map((benefit) => benefit.trim())
+          .where((benefit) => benefit.isNotEmpty)
+          .take(10)
+          .toList(growable: false);
+      final tierEnabled = _tierEnabled[tierId] == true;
+      if (enabled && tierEnabled && benefits.isEmpty) {
+        _showMessage('Add at least one ${_tierNames[tierId]} benefit.');
+        return;
+      }
+      if (tierEnabled && priceCents <= previousEnabledPrice) {
+        _showMessage('Enabled tiers must increase in price.');
+        return;
+      }
+      if (tierEnabled) previousEnabledPrice = priceCents;
+      tiers.add(
+        CreatorSubscriptionTier(
+          id: tierId,
+          name: _tierNames[tierId]!,
+          enabled: tierEnabled,
+          monthlyPriceCents: priceCents,
+          currency: 'usd',
+          benefits: benefits,
+        ),
+      );
     }
-    final benefits = _benefitsController.text
-        .split('\n')
-        .map((benefit) => benefit.trim())
-        .where((benefit) => benefit.isNotEmpty)
-        .take(5)
-        .toList(growable: false);
-    if (enabled && benefits.isEmpty) {
-      _showMessage('Add at least one subscriber benefit.');
+    if (enabled && tiers.every((tier) => !tier.enabled)) {
+      _showMessage('Enable at least one membership tier.');
       return;
     }
 
@@ -180,10 +236,10 @@ class _CreatorSubscriptionScreenState
           .read(creatorSubscriptionServiceProvider)
           .saveCreatorSubscriptionOffer(
             enabled: enabled,
-            monthlyPriceCents: priceCents,
-            benefits: benefits,
+            tiers: tiers,
           );
       if (!mounted) return;
+      ref.invalidate(creatorSubscriptionOverviewProvider(_creatorId!));
       setState(() => _overviewFuture = Future.value(result));
       _showMessage(enabled ? 'Creator subscriptions enabled.' : 'Offer saved.');
     } catch (error) {
@@ -213,12 +269,12 @@ class _CreatorSubscriptionScreenState
     }
   }
 
-  Future<void> _subscribe() async {
+  Future<void> _subscribe(CreatorSubscriptionTier tier) async {
     setState(() => _working = true);
     try {
       final url = await ref
           .read(creatorSubscriptionServiceProvider)
-          .createCreatorSubscriptionCheckout(_creatorId!);
+          .createCreatorSubscriptionCheckout(_creatorId!, tier.id);
       final opened = await launchUrl(
         Uri.parse(url),
         mode: LaunchMode.externalApplication,
@@ -227,6 +283,29 @@ class _CreatorSubscriptionScreenState
     } catch (error) {
       if (!mounted) return;
       _showMessage('Could not start the subscription: $error');
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _changeTier(CreatorSubscriptionTier tier) async {
+    setState(() => _working = true);
+    try {
+      final result = await ref
+          .read(creatorSubscriptionServiceProvider)
+          .changeCreatorSubscriptionTier(_creatorId!, tier.id);
+      if (!mounted) return;
+      ref.invalidate(creatorSubscriptionOverviewProvider(_creatorId!));
+      setState(() => _overviewFuture = Future.value(result));
+      final currentPrice = result.membership?.monthlyPriceCents ?? 0;
+      _showMessage(
+        tier.monthlyPriceCents >= currentPrice
+            ? '${tier.name} membership activated.'
+            : '${tier.name} will begin next billing period.',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage('Could not change membership tier: $error');
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -278,8 +357,12 @@ class _CreatorSubscriptionScreenState
 
   @override
   void dispose() {
-    _priceController.dispose();
-    _benefitsController.dispose();
+    for (final controller in _priceControllers.values) {
+      controller.dispose();
+    }
+    for (final controller in _benefitsControllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -338,39 +421,22 @@ class _CreatorSubscriptionScreenState
       children: [
         _hero(
           icon: Icons.workspace_premium_rounded,
-          title: 'Your membership offer',
+          title: 'Your membership tiers',
           message:
-              'Set a monthly price and benefits. You keep 85% before Stripe processing fees.',
+              'Configure Bronze, Silver, and Gold. You keep 85% before Stripe processing fees.',
         ),
         const SizedBox(height: 20),
-        TextField(
-          controller: _priceController,
-          enabled: !_working,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Monthly price',
-            prefixText: '\$',
-            helperText: 'Allowed range: \$2.99-\$9.99 USD',
-          ),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _benefitsController,
-          enabled: !_working,
-          minLines: 3,
-          maxLines: 5,
-          decoration: const InputDecoration(
-            labelText: 'Subscriber benefits',
-            helperText: 'One benefit per line, up to 5',
-          ),
-        ),
+        for (final tierId in _tierIds) ...[
+          _buildTierEditor(tierId),
+          const SizedBox(height: 14),
+        ],
         const SizedBox(height: 18),
         _statusRow(
           !kCreatorPayoutsEnabled
               ? 'Creator payouts disabled during beta'
               : overview.connectOnboardingComplete
-              ? 'Stripe payouts ready'
-              : 'Stripe payout setup required',
+                  ? 'Stripe payouts ready'
+                  : 'Stripe payout setup required',
           kCreatorPayoutsEnabled && overview.connectOnboardingComplete,
         ),
         const SizedBox(height: 8),
@@ -417,9 +483,62 @@ class _CreatorSubscriptionScreenState
     );
   }
 
+  Widget _buildTierEditor(String tierId) {
+    final name = _tierNames[tierId]!;
+    return Card(
+      color: EmberDark.surfaceHigh,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                name,
+                style: const TextStyle(
+                  color: EmberDark.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: const Text('Offer this tier to new subscribers'),
+              value: _tierEnabled[tierId] == true,
+              onChanged: _working
+                  ? null
+                  : (value) => setState(() => _tierEnabled[tierId] = value),
+            ),
+            TextField(
+              controller: _priceControllers[tierId],
+              enabled: !_working,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Monthly price',
+                prefixText: '\$',
+                helperText: 'Allowed range: \$2.99-\$49.99 USD',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _benefitsControllers[tierId],
+              enabled: !_working,
+              minLines: 2,
+              maxLines: 5,
+              decoration: InputDecoration(
+                labelText: '$name benefits',
+                helperText: 'One benefit per line, up to 10',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSubscriberView(CreatorSubscriptionOverview overview) {
     final offer = overview.offer;
     final membership = overview.membership;
+    final tiers = offer.enabledTiers;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -427,49 +546,30 @@ class _CreatorSubscriptionScreenState
           icon: Icons.favorite_rounded,
           title: 'Support this creator',
           message: offer.enabled
-              ? '\$${(offer.monthlyPriceCents / 100).toStringAsFixed(2)} per month'
+              ? 'Choose the membership level that fits you.'
               : 'This creator is not accepting new subscribers right now.',
         ),
-        if (offer.benefits.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          const Text(
-            'Membership includes',
-            style: TextStyle(
-              color: EmberDark.onSurface,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
+        const SizedBox(height: 20),
+        if (!_checkoutConfigured)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Stripe checkout is not configured in this build yet.',
+              style: TextStyle(color: EmberDark.onSurfaceVariant),
             ),
           ),
-          const SizedBox(height: 10),
-          for (final benefit in offer.benefits)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.check_circle_rounded,
-                    color: EmberDark.secondary,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      benefit,
-                      style: const TextStyle(
-                        color: EmberDark.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+        for (final tier in tiers) ...[
+          _buildSubscriberTierCard(tier, membership),
+          const SizedBox(height: 12),
         ],
-        const SizedBox(height: 20),
         if (membership?.isActive == true) ...[
+          const SizedBox(height: 8),
           _statusRow(
             membership!.cancelAtPeriodEnd
-                ? 'Active until ${_dateLabel(membership.currentPeriodEnd)}'
-                : 'Membership active',
+                ? '${membership.tierName} active until ${_dateLabel(membership.currentPeriodEnd)}'
+                : membership.pendingTierId != null
+                    ? '${membership.tierName} active; ${_tierNames[membership.pendingTierId]} starts next period'
+                    : '${membership.tierName} membership active',
             true,
           ),
           const SizedBox(height: 12),
@@ -486,27 +586,107 @@ class _CreatorSubscriptionScreenState
               ),
             ),
           ),
-        ] else ...[
-          if (!_checkoutConfigured)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 12),
-              child: Text(
-                'Stripe test checkout is not configured in this build yet.',
-                style: TextStyle(color: EmberDark.onSurfaceVariant),
-              ),
-            ),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _working || !offer.enabled || !_checkoutConfigured
-                  ? null
-                  : _subscribe,
-              icon: const Icon(Icons.lock_rounded),
-              label: const Text('Subscribe securely'),
-            ),
-          ),
         ],
       ],
+    );
+  }
+
+  Widget _buildSubscriberTierCard(
+    CreatorSubscriptionTier tier,
+    CreatorSubscriptionMembership? membership,
+  ) {
+    final isActive = membership?.isActive == true;
+    final isCurrent = isActive && membership!.tierId == tier.id;
+    final isPending = isActive && membership!.pendingTierId == tier.id;
+    final currentPrice = membership?.monthlyPriceCents ?? 0;
+    final isUpgrade = isActive && tier.monthlyPriceCents > currentPrice;
+    final actionLabel = isCurrent
+        ? isPending
+            ? 'Keep ${tier.name}'
+            : 'Current tier'
+        : isPending
+            ? 'Scheduled'
+            : isActive
+                ? isUpgrade
+                    ? 'Upgrade now'
+                    : 'Downgrade next period'
+                : 'Subscribe securely';
+    final action = !isActive
+        ? () => _subscribe(tier)
+        : isCurrent
+            ? membership.pendingTierId == null
+                ? null
+                : () => _changeTier(tier)
+            : isPending
+                ? null
+                : () => _changeTier(tier);
+
+    return Card(
+      color: EmberDark.surfaceHigh,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tier.name,
+                    style: const TextStyle(
+                      color: EmberDark.onSurface,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Text(
+                  '\$${(tier.monthlyPriceCents / 100).toStringAsFixed(2)}/mo',
+                  style: const TextStyle(
+                    color: EmberDark.secondary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            for (final benefit in tier.benefits)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      color: EmberDark.secondary,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        benefit,
+                        style: const TextStyle(
+                          color: EmberDark.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _working || !_checkoutConfigured || action == null
+                    ? null
+                    : action,
+                icon:
+                    Icon(isCurrent ? Icons.check_rounded : Icons.lock_rounded),
+                label: Text(actionLabel),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -651,61 +831,61 @@ class _CreatorSubscriptionScreenState
           ),
           const SizedBox(height: 8),
           FutureBuilder<List<CreatorSubscriberUpdate>>(
-              future: future,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (snapshot.hasError) {
-                  return const Text(
-                    'Updates are unavailable right now.',
-                    style: TextStyle(color: EmberDark.onSurfaceVariant),
-                  );
-                }
-                final updates =
-                    snapshot.data ?? const <CreatorSubscriberUpdate>[];
-                if (updates.isEmpty) {
-                  return Text(
-                    overview.isOwner
-                        ? 'Publish your first subscriber-only update.'
-                        : 'This creator has not posted an update yet.',
-                    style: const TextStyle(
-                      color: EmberDark.onSurfaceVariant,
-                    ),
-                  );
-                }
-                return Column(
-                  children: [
-                    for (final update in updates)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          update.text,
-                          style: const TextStyle(
-                            color: EmberDark.onSurface,
-                          ),
-                        ),
-                        subtitle: Text(
-                          _dateLabel(update.createdAt),
-                          style: const TextStyle(
-                            color: EmberDark.onSurfaceVariant,
-                          ),
-                        ),
-                        trailing: overview.isOwner
-                            ? null
-                            : IconButton(
-                                tooltip: 'Report update',
-                                onPressed: () => _reportUpdate(update),
-                                icon: const Icon(
-                                  Icons.flag_outlined,
-                                  size: 19,
-                                ),
-                              ),
-                      ),
-                  ],
+            future: future,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                return const Text(
+                  'Updates are unavailable right now.',
+                  style: TextStyle(color: EmberDark.onSurfaceVariant),
                 );
-              },
-            ),
+              }
+              final updates =
+                  snapshot.data ?? const <CreatorSubscriberUpdate>[];
+              if (updates.isEmpty) {
+                return Text(
+                  overview.isOwner
+                      ? 'Publish your first subscriber-only update.'
+                      : 'This creator has not posted an update yet.',
+                  style: const TextStyle(
+                    color: EmberDark.onSurfaceVariant,
+                  ),
+                );
+              }
+              return Column(
+                children: [
+                  for (final update in updates)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        update.text,
+                        style: const TextStyle(
+                          color: EmberDark.onSurface,
+                        ),
+                      ),
+                      subtitle: Text(
+                        _dateLabel(update.createdAt),
+                        style: const TextStyle(
+                          color: EmberDark.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: overview.isOwner
+                          ? null
+                          : IconButton(
+                              tooltip: 'Report update',
+                              onPressed: () => _reportUpdate(update),
+                              icon: const Icon(
+                                Icons.flag_outlined,
+                                size: 19,
+                              ),
+                            ),
+                    ),
+                ],
+              );
+            },
+          ),
         ],
       ),
     );

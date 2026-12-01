@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -104,6 +103,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
   void didUpdateWidget(covariant UserProfileScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.userId != widget.userId) {
+      _attemptedProfileBootstrap = false;
       _profileFuture = _profileLoadWithTimeout();
     }
   }
@@ -122,12 +122,13 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     var basePayload = await ref.read(
       userProfileBaseProvider(widget.userId).future,
     );
-    var userSnapshot = basePayload.userSnapshot;
+    var profileData = basePayload.profileData;
+    var identityExists = basePayload.identityExists;
     var privacyData = basePayload.privacy;
     final viewerUser = FirebaseAuth.instance.currentUser;
     final viewerId = viewerUser?.uid;
 
-    if (!userSnapshot.exists &&
+    if (!identityExists &&
         !_attemptedProfileBootstrap &&
         viewerUser != null &&
         viewerUser.uid == widget.userId) {
@@ -137,10 +138,11 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
         ref.invalidate(userProfileBaseProvider(widget.userId));
         basePayload =
             await ref.read(userProfileBaseProvider(widget.userId).future);
-        userSnapshot = basePayload.userSnapshot;
+        profileData = basePayload.profileData;
+        identityExists = basePayload.identityExists;
         privacyData = basePayload.privacy;
       } catch (_) {
-        // Fall through with missing snapshot so the UI can still show a clear empty state.
+        // Fall through so the UI can still show a clear empty state.
       }
     }
 
@@ -167,7 +169,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     }
 
     return {
-      'user': userSnapshot,
+      'profile': profileData,
       'privacy': privacyData,
       'isBlocked': isBlocked,
       'isFollowing': isFollowing,
@@ -548,9 +550,8 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
             );
           }
 
-          final userSnapshot =
-              payload['user'] as DocumentSnapshot<Map<String, dynamic>>;
-          if (!userSnapshot.exists) {
+          final data = payload['profile'] as Map<String, dynamic>?;
+          if (data == null) {
             return AppEmptyView(
               title: isOwnProfile ? 'Complete your profile' : 'User not found',
               message: isOwnProfile
@@ -565,7 +566,6 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
             );
           }
 
-          final data = userSnapshot.data() ?? const <String, dynamic>{};
           final privacy = Map<String, dynamic>.from(
             payload['privacy'] as Map<String, dynamic>? ??
                 const <String, dynamic>{},

@@ -33,11 +33,14 @@ class UserListPanel extends StatefulWidget {
     required this.presenceList,
     required this.displayNameById,
     required this.avatarUrlById,
+    this.viewerIds = const <String>{},
     this.micQueueUserIds = const <String>{},
     this.onTapUser,
     this.onWhisper,
     this.onGift,
     this.onSendMoney,
+    this.canMuteParticipants = false,
+    this.onMuteParticipant,
   });
 
   final List<RoomParticipantModel> participants;
@@ -45,11 +48,15 @@ class UserListPanel extends StatefulWidget {
   final List<RoomPresenceModel> presenceList;
   final Map<String, String> displayNameById;
   final Map<String, String?> avatarUrlById;
+  final Set<String> viewerIds;
   final Set<String> micQueueUserIds;
   final void Function(RoomParticipantModel participant)? onTapUser;
   final void Function(RoomParticipantModel participant)? onWhisper;
   final void Function(RoomParticipantModel participant)? onGift;
   final void Function(RoomParticipantModel participant)? onSendMoney;
+  final bool canMuteParticipants;
+  final Future<void> Function(RoomParticipantModel participant)?
+      onMuteParticipant;
 
   @override
   State<UserListPanel> createState() => _UserListPanelState();
@@ -263,6 +270,7 @@ class _UserListPanelState extends State<UserListPanel> {
                 isMe: isMe,
                 rankTier: p.rankTier,
                 diamondLevel: p.diamondLevel,
+                isViewingMe: widget.viewerIds.contains(p.userId),
                 layout: RoomUserTileLayout.list,
                 onTap: widget.onTapUser == null
                     ? null
@@ -300,6 +308,14 @@ class _UserListPanelState extends State<UserListPanel> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (widget.canMuteParticipants && !p.isMuted)
+                            _hoverAction(
+                              tooltip: 'Mute participant',
+                              icon: Icons.mic_off_rounded,
+                              onPressed: widget.onMuteParticipant == null
+                                  ? null
+                                  : () => widget.onMuteParticipant!(p),
+                            ),
                           _hoverAction(
                             tooltip: 'Whisper',
                             icon: Icons.message_outlined,

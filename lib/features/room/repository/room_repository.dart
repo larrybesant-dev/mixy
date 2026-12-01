@@ -409,8 +409,13 @@ class RoomRepository {
     required bool muted,
     required String actorId,
   }) async {
+    if (!muted) {
+      throw StateError(
+        'Participants must consent by turning their own microphone back on.',
+      );
+    }
     await _participantRef(roomId, userId).update({
-      'isMuted': muted,
+      'isMuted': true,
       'mutedBy': actorId,
       'updatedAt': FieldValue.serverTimestamp(),
     });
@@ -467,7 +472,6 @@ class RoomRepository {
         .map((snap) => snap.docs.map((doc) => doc.data()).toList());
   }
 }
-
 
 
 

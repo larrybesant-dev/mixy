@@ -18,9 +18,10 @@ class RoomModel {
   // Members
   final List<String> stageUserIds;
   final List<String> audienceUserIds;
-  // Denormalized member avatars (parallel arrays)
+  // Legacy fields retained for backwards-compatible deserialization only.
   final List<String> stageUserAvatarUrls;
   final List<String> audienceUserAvatarUrls;
+  final Map<String, String> participantAvatarUrlsById;
   // Metadata
   final int memberCount;
   final String? category;
@@ -65,6 +66,7 @@ class RoomModel {
     this.audienceUserIds = const [],
     this.stageUserAvatarUrls = const [],
     this.audienceUserAvatarUrls = const [],
+    this.participantAvatarUrlsById = const {},
     this.memberCount = 0,
     this.category,
     this.tags = const [],
@@ -120,6 +122,21 @@ class RoomModel {
     return const <String>[];
   }
 
+  static Map<String, String> _asStringMap(dynamic value) {
+    if (value is! Map) {
+      return const <String, String>{};
+    }
+
+    return Map<String, String>.unmodifiable({
+      for (final entry in value.entries)
+        if (entry.key is String &&
+            entry.value is String &&
+            (entry.key as String).trim().isNotEmpty &&
+            (entry.value as String).trim().isNotEmpty)
+          (entry.key as String).trim(): (entry.value as String).trim(),
+    });
+  }
+
   static Timestamp? _asTimestamp(dynamic value) {
     if (value is Timestamp) {
       return value;
@@ -140,9 +157,8 @@ class RoomModel {
     return RoomModel(
       id: documentId,
       name: _asString(json['name'], fallback: 'Untitled Room'),
-      description: json['description'] is String
-          ? json['description'] as String
-          : null,
+      description:
+          json['description'] is String ? json['description'] as String : null,
       rules: json['rules'] is String ? json['rules'] as String : null,
       hostId: _asString(json['hostId']),
       ownerId: _asString(json['ownerId']),
@@ -158,6 +174,9 @@ class RoomModel {
       audienceUserIds: _asStringList(json['audienceUserIds']),
       stageUserAvatarUrls: _asStringList(json['stageUserAvatarUrls']),
       audienceUserAvatarUrls: _asStringList(json['audienceUserAvatarUrls']),
+      participantAvatarUrlsById: _asStringMap(
+        json['participantAvatarUrlsById'],
+      ),
       memberCount: _asInt(json['memberCount']),
       category: json['category'] is String ? json['category'] as String : null,
       tags: _asStringList(json['tags']),
@@ -173,7 +192,8 @@ class RoomModel {
       scheduledAt: _asTimestamp(json['scheduledAt']),
       isAdult: _asBool(json['isAdult']),
       subscriberOnly: _asBool(json['subscriberOnly']),
-      creatorId: json['creatorId'] is String ? json['creatorId'] as String : null,
+      creatorId:
+          json['creatorId'] is String ? json['creatorId'] as String : null,
       hostUsername: json['hostUsername'] as String?,
       hostAvatarUrl: json['hostAvatarUrl'] as String?,
       theme: RoomTheme.fromJson(
@@ -199,8 +219,7 @@ class RoomModel {
       'endedAt': endedAt,
       'stageUserIds': stageUserIds,
       'audienceUserIds': audienceUserIds,
-      'stageUserAvatarUrls': stageUserAvatarUrls,
-      'audienceUserAvatarUrls': audienceUserAvatarUrls,
+      'participantAvatarUrlsById': participantAvatarUrlsById,
       'memberCount': memberCount,
       'category': category,
       'tags': tags,
@@ -236,6 +255,7 @@ class RoomModel {
     List<String>? audienceUserIds,
     List<String>? stageUserAvatarUrls,
     List<String>? audienceUserAvatarUrls,
+    Map<String, String>? participantAvatarUrlsById,
     int? memberCount,
     String? category,
     List<String>? tags,
@@ -268,7 +288,10 @@ class RoomModel {
       stageUserIds: stageUserIds ?? this.stageUserIds,
       audienceUserIds: audienceUserIds ?? this.audienceUserIds,
       stageUserAvatarUrls: stageUserAvatarUrls ?? this.stageUserAvatarUrls,
-      audienceUserAvatarUrls: audienceUserAvatarUrls ?? this.audienceUserAvatarUrls,
+      audienceUserAvatarUrls:
+          audienceUserAvatarUrls ?? this.audienceUserAvatarUrls,
+      participantAvatarUrlsById:
+          participantAvatarUrlsById ?? this.participantAvatarUrlsById,
       memberCount: memberCount ?? this.memberCount,
       category: category ?? this.category,
       tags: tags ?? this.tags,
@@ -287,5 +310,3 @@ class RoomModel {
     );
   }
 }
-
-

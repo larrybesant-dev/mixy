@@ -1,21 +1,32 @@
-class CreatorSubscriptionOffer {
-  const CreatorSubscriptionOffer({
-    required this.creatorId,
+class CreatorSubscriptionTier {
+  const CreatorSubscriptionTier({
+    required this.id,
+    required this.name,
     required this.enabled,
     required this.monthlyPriceCents,
     required this.currency,
     required this.benefits,
+    this.stripePriceId,
   });
 
-  final String creatorId;
+  final String id;
+  final String name;
   final bool enabled;
   final int monthlyPriceCents;
   final String currency;
   final List<String> benefits;
+  final String? stripePriceId;
 
-  factory CreatorSubscriptionOffer.fromJson(Map<String, dynamic> json) {
-    return CreatorSubscriptionOffer(
-      creatorId: (json['creatorId'] as String? ?? '').trim(),
+  factory CreatorSubscriptionTier.fromJson(Map<String, dynamic> json) {
+    final id = (json['id'] as String? ?? 'bronze').trim().toLowerCase();
+    const names = <String, String>{
+      'bronze': 'Bronze',
+      'silver': 'Silver',
+      'gold': 'Gold',
+    };
+    return CreatorSubscriptionTier(
+      id: id,
+      name: names[id] ?? 'Bronze',
       enabled: json['enabled'] == true,
       monthlyPriceCents: (json['monthlyPriceCents'] as num?)?.toInt() ?? 299,
       currency: (json['currency'] as String? ?? 'usd').trim().toLowerCase(),
@@ -24,6 +35,74 @@ class CreatorSubscriptionOffer {
           .map((benefit) => benefit.trim())
           .where((benefit) => benefit.isNotEmpty)
           .toList(growable: false),
+      stripePriceId: (json['stripePriceId'] as String?)?.trim(),
+    );
+  }
+
+  Map<String, dynamic> toSaveJson() => <String, dynamic>{
+        'id': id,
+        'enabled': enabled,
+        'monthlyPriceCents': monthlyPriceCents,
+        'benefits': benefits,
+      };
+}
+
+class CreatorSubscriptionOffer {
+  const CreatorSubscriptionOffer({
+    required this.creatorId,
+    required this.enabled,
+    required this.monthlyPriceCents,
+    required this.currency,
+    required this.benefits,
+    this.tiers = const <CreatorSubscriptionTier>[],
+  });
+
+  final String creatorId;
+  final bool enabled;
+  final int monthlyPriceCents;
+  final String currency;
+  final List<String> benefits;
+  final List<CreatorSubscriptionTier> tiers;
+
+  List<CreatorSubscriptionTier> get enabledTiers =>
+      tiers.where((tier) => tier.enabled).toList(growable: false);
+
+  factory CreatorSubscriptionOffer.fromJson(Map<String, dynamic> json) {
+    var tiers = (json['tiers'] as List<dynamic>? ?? const <dynamic>[])
+        .whereType<Map>()
+        .map(
+          (tier) => CreatorSubscriptionTier.fromJson(
+            Map<String, dynamic>.from(tier),
+          ),
+        )
+        .toList(growable: false);
+    final legacyBenefits =
+        (json['benefits'] as List<dynamic>? ?? const <dynamic>[])
+            .whereType<String>()
+            .map((benefit) => benefit.trim())
+            .where((benefit) => benefit.isNotEmpty)
+            .toList(growable: false);
+    final legacyPrice = (json['monthlyPriceCents'] as num?)?.toInt() ?? 299;
+    if (tiers.isEmpty) {
+      tiers = <CreatorSubscriptionTier>[
+        CreatorSubscriptionTier(
+          id: 'bronze',
+          name: 'Bronze',
+          enabled: json['enabled'] == true,
+          monthlyPriceCents: legacyPrice,
+          currency: 'usd',
+          benefits: legacyBenefits,
+          stripePriceId: (json['stripePriceId'] as String?)?.trim(),
+        ),
+      ];
+    }
+    return CreatorSubscriptionOffer(
+      creatorId: (json['creatorId'] as String? ?? '').trim(),
+      enabled: json['enabled'] == true,
+      monthlyPriceCents: legacyPrice,
+      currency: (json['currency'] as String? ?? 'usd').trim().toLowerCase(),
+      benefits: legacyBenefits,
+      tiers: tiers,
     );
   }
 }
@@ -33,11 +112,19 @@ class CreatorSubscriptionMembership {
     required this.status,
     required this.cancelAtPeriodEnd,
     this.currentPeriodEnd,
+    this.tierId = 'bronze',
+    this.tierName = 'Bronze',
+    this.monthlyPriceCents,
+    this.pendingTierId,
   });
 
   final String status;
   final bool cancelAtPeriodEnd;
   final DateTime? currentPeriodEnd;
+  final String tierId;
+  final String tierName;
+  final int? monthlyPriceCents;
+  final String? pendingTierId;
 
   bool get isActive => status == 'active' || status == 'trialing';
 
@@ -53,10 +140,16 @@ class CreatorSubscriptionMembership {
       );
     }
 
+    final pendingTierId = (json['pendingTierId'] as String?)?.trim();
     return CreatorSubscriptionMembership(
       status: (json['status'] as String? ?? 'inactive').trim().toLowerCase(),
       cancelAtPeriodEnd: json['cancelAtPeriodEnd'] == true,
       currentPeriodEnd: parsedPeriodEnd,
+      tierId: (json['tierId'] as String? ?? 'bronze').trim().toLowerCase(),
+      tierName: (json['tierName'] as String? ?? 'Bronze').trim(),
+      monthlyPriceCents: (json['monthlyPriceCents'] as num?)?.toInt(),
+      pendingTierId:
+          pendingTierId == null || pendingTierId.isEmpty ? null : pendingTierId,
     );
   }
 }
@@ -98,8 +191,7 @@ class CreatorSubscriptionOverview {
     return CreatorSubscriptionOverview(
       isOwner: json['isOwner'] == true,
       offer: CreatorSubscriptionOffer.fromJson(offerJson),
-      connectOnboardingComplete:
-          connectJson['onboardingComplete'] == true ||
+      connectOnboardingComplete: connectJson['onboardingComplete'] == true ||
           json['connectOnboardingComplete'] == true,
       subscriberCount: (json['subscriberCount'] as num?)?.toInt() ?? 0,
       analytics: CreatorSubscriptionAnalytics.fromJson(
@@ -107,16 +199,15 @@ class CreatorSubscriptionOverview {
           json['analytics'] as Map? ?? const <String, dynamic>{},
         ),
       ),
-      recentActivity:
-          (json['recentSubscriberActivity'] as List<dynamic>? ??
-                  const <dynamic>[])
-              .whereType<Map>()
-              .map(
-                (item) => CreatorSubscriberActivity.fromJson(
-                  Map<String, dynamic>.from(item),
-                ),
-              )
-              .toList(growable: false),
+      recentActivity: (json['recentSubscriberActivity'] as List<dynamic>? ??
+              const <dynamic>[])
+          .whereType<Map>()
+          .map(
+            (item) => CreatorSubscriberActivity.fromJson(
+              Map<String, dynamic>.from(item),
+            ),
+          )
+          .toList(growable: false),
       membership: membershipJson is Map
           ? CreatorSubscriptionMembership.fromJson(
               Map<String, dynamic>.from(membershipJson),
@@ -170,8 +261,7 @@ class CreatorSubscriberActivity {
   factory CreatorSubscriberActivity.fromJson(Map<String, dynamic> json) {
     return CreatorSubscriberActivity(
       subscriberId: (json['subscriberId'] as String? ?? '').trim(),
-      displayName:
-          (json['displayName'] as String? ?? 'MixVy member').trim(),
+      displayName: (json['displayName'] as String? ?? 'MixVy member').trim(),
       status: (json['status'] as String? ?? 'inactive').trim(),
       cancelAtPeriodEnd: json['cancelAtPeriodEnd'] == true,
     );
@@ -249,11 +339,18 @@ abstract class CreatorSubscriptionService {
 
   Future<CreatorSubscriptionOverview> saveCreatorSubscriptionOffer({
     required bool enabled,
-    required int monthlyPriceCents,
-    required List<String> benefits,
+    required List<CreatorSubscriptionTier> tiers,
   });
 
-  Future<String> createCreatorSubscriptionCheckout(String creatorId);
+  Future<String> createCreatorSubscriptionCheckout(
+    String creatorId,
+    String tierId,
+  );
+
+  Future<CreatorSubscriptionOverview> changeCreatorSubscriptionTier(
+    String creatorId,
+    String tierId,
+  );
 
   Future<CreatorSubscriptionOverview> cancelCreatorSubscription(
     String creatorId,

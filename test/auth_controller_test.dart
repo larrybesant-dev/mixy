@@ -145,6 +145,24 @@ void main() {
       ).called(1);
     });
 
+    test('Google sign-in explains unsupported embedded browser environments',
+        () async {
+      when(() => mockGoogleSignInHelper.signInWithGoogle()).thenThrow(
+        FirebaseAuthException(
+          code: 'operation-not-supported-in-this-environment',
+        ),
+      );
+      final controller = container.read(authControllerProvider.notifier);
+
+      await controller.signInWithGoogle();
+
+      expect(
+        container.read(authControllerProvider).error,
+        'OAuth sign-in is not available in embedded browser previews. '
+        'Open MixVy in a standard browser window and try again.',
+      );
+    });
+
     test('anonymous session is rejected on startup', () async {
       when(() => mockUser.isAnonymous).thenReturn(true);
       currentUser = mockUser;

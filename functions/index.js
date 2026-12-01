@@ -14,7 +14,11 @@ const {
   AGORA_APP_ID,
   AGORA_APP_CERTIFICATE,
   METERED_API_KEY,
+  WINDOWS_GOOGLE_OAUTH_CLIENT_SECRET,
 } = require("./params");
+const {
+  exchangeWindowsGoogleOAuthCodeHandler,
+} = require("./windows_google_oauth");
 const {
   buildDatingProfile,
   distanceBetweenKm,
@@ -135,8 +139,15 @@ const CHECKOUT_PRODUCTS = {
   },
 };
 const CREATOR_SUBSCRIPTION_MIN_PRICE_CENTS = 299;
-const CREATOR_SUBSCRIPTION_MAX_PRICE_CENTS = 999;
+const CREATOR_SUBSCRIPTION_MAX_PRICE_CENTS = 4999;
 const CREATOR_SUBSCRIPTION_PLATFORM_FEE_PERCENT = 15;
+const CREATOR_SUBSCRIPTION_TIER_IDS = ["bronze", "silver", "gold"];
+const CREATOR_SUBSCRIPTION_TIER_NAMES = {
+  bronze: "Bronze",
+  silver: "Silver",
+  gold: "Gold",
+};
+const STRIPE_RETRY_MAX_ATTEMPTS = 3;
 const ACTIVE_CREATOR_SUBSCRIPTION_STATUSES = new Set(["active", "trialing"]);
 const TERMINAL_CREATOR_SUBSCRIPTION_STATUSES = new Set([
   "canceled",
@@ -263,6 +274,7 @@ const RATE_LIMITS = {
   createStripeConnectDashboardLink: {windowMs: 60 * 1000, maxRequests: 20},
   getCreatorSubscriptionOverview: {windowMs: 60 * 1000, maxRequests: 40},
   saveCreatorSubscriptionOffer: {windowMs: 60 * 1000, maxRequests: 12},
+  changeCreatorSubscriptionTier: {windowMs: 60 * 1000, maxRequests: 10},
   createCreatorSubscriptionCheckout: {windowMs: 60 * 1000, maxRequests: 12},
   cancelCreatorSubscription: {windowMs: 60 * 1000, maxRequests: 12},
   listCreatorSubscriptionMarketplace: {windowMs: 60 * 1000, maxRequests: 30},
@@ -274,7 +286,18 @@ const RATE_LIMITS = {
   requestRefund: {windowMs: 60 * 1000, maxRequests: 12},
   grabMic: {windowMs: 60 * 1000, maxRequests: 20},
   inviteToMic: {windowMs: 60 * 1000, maxRequests: 30},
+  exchangeWindowsGoogleOAuthCode: {windowMs: 60 * 1000, maxRequests: 10},
 };
+
+exports.exchangeWindowsGoogleOAuthCode = onCall({
+  secrets: [WINDOWS_GOOGLE_OAUTH_CLIENT_SECRET],
+}, async (request) => {
+  const actor = request.rawRequest?.ip || "anonymous";
+  enforceRateLimit("exchangeWindowsGoogleOAuthCode", actor);
+  return exchangeWindowsGoogleOAuthCodeHandler(request, {
+    clientSecret: WINDOWS_GOOGLE_OAUTH_CLIENT_SECRET.value(),
+  });
+});
 
 const rateLimitState = new Map();
 
@@ -448,6 +471,41 @@ function mapStripeConnectAccount(account) {
   };
 }
 
+function isRetryableStripeError(error) {
+  const statusCode = Number(error?.statusCode);
+  return statusCode === 409 ||
+    statusCode === 429 ||
+    statusCode >= 500 ||
+    [
+      "api_connection_error",
+      "api_error",
+      "lock_timeout",
+      "rate_limit",
+    ].includes(error?.code) ||
+    [
+      "StripeAPIError",
+      "StripeConnectionError",
+      "StripeRateLimitError",
+    ].includes(error?.type);
+}
+
+async function withStripeRetry(operation, deps = {}) {
+  const sleep = deps.sleep || ((milliseconds) =>
+    new Promise((resolve) => setTimeout(resolve, milliseconds)));
+  const maxAttempts = deps.maxAttempts || STRIPE_RETRY_MAX_ATTEMPTS;
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await operation(attempt);
+    } catch (error) {
+      lastError = error;
+      if (!isRetryableStripeError(error) || attempt === maxAttempts) throw error;
+      await sleep(100 * (2 ** (attempt - 1)));
+    }
+  }
+  throw lastError;
+}
+
 async function ensureStripeConnectAccount(uid, deps = {}) {
   const firestore = deps.firestore || db;
   const stripeClient = deps.stripeClient || getStripe();
@@ -458,20 +516,28 @@ async function ensureStripeConnectAccount(uid, deps = {}) {
   let account;
 
   if (accountId) {
-    account = await stripeClient.accounts.retrieve(accountId);
+    account = await withStripeRetry(
+      () => stripeClient.accounts.retrieve(accountId),
+      deps,
+    );
   } else {
-    account = await stripeClient.accounts.create({
-      type: "express",
-      country: process.env.STRIPE_CONNECT_COUNTRY || "US",
-      capabilities: {
-        card_payments: {requested: true},
-        transfers: {requested: true},
-      },
-      business_type: "individual",
-      metadata: {
-        firebaseUid: uid,
-      },
-    });
+    account = await withStripeRetry(
+      () => stripeClient.accounts.create({
+        type: "express",
+        country: process.env.STRIPE_CONNECT_COUNTRY || "US",
+        capabilities: {
+          card_payments: {requested: true},
+          transfers: {requested: true},
+        },
+        business_type: "individual",
+        metadata: {
+          firebaseUid: uid,
+        },
+      }, {
+        idempotencyKey: `connect_account_${uid}`,
+      }),
+      deps,
+    );
     accountId = account.id;
   }
 
@@ -487,6 +553,54 @@ async function ensureStripeConnectAccount(uid, deps = {}) {
   await accountRef.set(payload, {merge: true});
 
   return mapped;
+}
+
+async function recordStripeOperationFailure({
+  firestore,
+  uid,
+  operation,
+  error,
+}) {
+  await firestore.collection("stripe_operation_failures").add({
+    uid,
+    operation,
+    status: "failed",
+    retryable: isRetryableStripeError(error),
+    message: String(error?.message || error).slice(0, 500),
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+}
+
+async function createStripeAccountLinkWithRecovery({
+  uid,
+  stripeClient,
+  publicAppUrl,
+  idempotencyKey,
+  deps,
+}) {
+  const mapped = await ensureStripeConnectAccount(uid, deps);
+  try {
+    const accountLink = await withStripeRetry(
+      () => stripeClient.accountLinks.create({
+        account: mapped.accountId,
+        refresh_url: `${publicAppUrl}/payments?connect=refresh`,
+        return_url: `${publicAppUrl}/payments?connect=return`,
+        type: "account_onboarding",
+      }, {
+        idempotencyKey: `connect_onboarding_${uid}_${idempotencyKey}`,
+      }),
+      deps,
+    );
+    return {mapped, accountLink};
+  } catch (error) {
+    await recordStripeOperationFailure({
+      firestore: deps.firestore || db,
+      uid,
+      operation: "create_connect_onboarding_link",
+      error,
+    });
+    throw error;
+  }
 }
 
 async function createCheckoutSessionHandler(req, res, deps = {}) {
@@ -1645,7 +1759,10 @@ async function getStripeConnectStatusHandler(request, deps = {}) {
     };
   }
 
-  const account = await stripeClient.accounts.retrieve(accountSnap.data().accountId);
+  const account = await withStripeRetry(
+    () => stripeClient.accounts.retrieve(accountSnap.data().accountId),
+    deps,
+  );
   const mapped = mapStripeConnectAccount(account);
   await accountRef.set({
     ...mapped,
@@ -1667,13 +1784,15 @@ async function createStripeConnectOnboardingLinkHandler(request, deps = {}) {
   enforceRateLimit("createStripeConnectOnboardingLink", uid);
   const stripeClient = deps.stripeClient || getStripe();
   const publicAppUrl = deps.publicAppUrl || getCheckoutBaseUrl();
-
-  const mapped = await ensureStripeConnectAccount(uid, deps);
-  const accountLink = await stripeClient.accountLinks.create({
-    account: mapped.accountId,
-    refresh_url: `${publicAppUrl}/payments?connect=refresh`,
-    return_url: `${publicAppUrl}/payments?connect=return`,
-    type: "account_onboarding",
+  const idempotencyKey = parseOptionalIdempotencyKey(
+    request.data?.idempotencyKey,
+  ) || `${Date.now()}`;
+  const {mapped, accountLink} = await createStripeAccountLinkWithRecovery({
+    uid,
+    stripeClient,
+    publicAppUrl,
+    idempotencyKey,
+    deps,
   });
 
   return {
@@ -1693,7 +1812,10 @@ async function createStripeConnectDashboardLinkHandler(request, deps = {}) {
   const stripeClient = deps.stripeClient || getStripe();
   const status = await ensureStripeConnectAccount(uid, deps);
 
-  const loginLink = await stripeClient.accounts.createLoginLink(status.accountId);
+  const loginLink = await withStripeRetry(
+    () => stripeClient.accounts.createLoginLink(status.accountId),
+    deps,
+  );
   return {
     url: loginLink.url,
   };
@@ -1707,39 +1829,119 @@ function creatorSubscriptionDocId(subscriberId, creatorId) {
   return `${subscriberId}_${creatorId}`;
 }
 
+function legacyCreatorTier(data = {}) {
+  return {
+    id: "bronze",
+    name: CREATOR_SUBSCRIPTION_TIER_NAMES.bronze,
+    enabled: data.enabled === true,
+    monthlyPriceCents: data.monthlyPriceCents,
+    benefits: data.benefits,
+    stripeProductId: data.stripeProductId || null,
+    stripePriceId: data.stripePriceId || null,
+  };
+}
+
+function normalizeCreatorSubscriptionTiers(data = {}) {
+  if (Array.isArray(data.tiers)) return data.tiers;
+  return [legacyCreatorTier(data)];
+}
+
 function validateCreatorSubscriptionOffer(data = {}) {
   if (typeof data.enabled !== "boolean") {
     throw new HttpsError("invalid-argument", "enabled must be a boolean.");
   }
-  const monthlyPriceCents = Number(data.monthlyPriceCents);
-  if (!Number.isInteger(monthlyPriceCents) ||
-      monthlyPriceCents < CREATOR_SUBSCRIPTION_MIN_PRICE_CENTS ||
-      monthlyPriceCents > CREATOR_SUBSCRIPTION_MAX_PRICE_CENTS) {
-    throw new HttpsError(
-      "invalid-argument",
-      "monthlyPriceCents must be an integer from 299 through 999.",
-    );
+  const rawTiers = normalizeCreatorSubscriptionTiers(data);
+  if (rawTiers.length < 1 || rawTiers.length > 3) {
+    throw new HttpsError("invalid-argument", "tiers must contain between 1 and 3 items.");
   }
-  if (!Array.isArray(data.benefits) || data.benefits.length > 10) {
-    throw new HttpsError("invalid-argument", "benefits must contain at most 10 items.");
-  }
-  const benefits = data.benefits.map((benefit) => {
-    if (typeof benefit !== "string") {
-      throw new HttpsError("invalid-argument", "Each benefit must be a string.");
+  const seenIds = new Set();
+  const tiers = rawTiers.map((rawTier, index) => {
+    if (!rawTier || typeof rawTier !== "object") {
+      throw new HttpsError("invalid-argument", "Each tier must be an object.");
     }
-    const normalized = benefit.trim();
-    if (!normalized || normalized.length > 120) {
+    const id = typeof rawTier.id === "string" ?
+      rawTier.id.trim().toLowerCase() :
+      CREATOR_SUBSCRIPTION_TIER_IDS[index];
+    if (!CREATOR_SUBSCRIPTION_TIER_IDS.includes(id) || seenIds.has(id)) {
       throw new HttpsError(
         "invalid-argument",
-        "Each benefit must be between 1 and 120 characters.",
+        "Tier ids must be unique bronze, silver, or gold values.",
       );
     }
-    return normalized;
+    seenIds.add(id);
+    if (typeof rawTier.enabled !== "boolean") {
+      throw new HttpsError("invalid-argument", `${id}.enabled must be a boolean.`);
+    }
+    const monthlyPriceCents = Number(rawTier.monthlyPriceCents);
+    if (!Number.isInteger(monthlyPriceCents) ||
+        monthlyPriceCents < CREATOR_SUBSCRIPTION_MIN_PRICE_CENTS ||
+        monthlyPriceCents > CREATOR_SUBSCRIPTION_MAX_PRICE_CENTS) {
+      throw new HttpsError(
+        "invalid-argument",
+        `${id}.monthlyPriceCents must be an integer from 299 through 4999.`,
+      );
+    }
+    if (!Array.isArray(rawTier.benefits) || rawTier.benefits.length > 10) {
+      throw new HttpsError(
+        "invalid-argument",
+        `${id}.benefits must contain at most 10 items.`,
+      );
+    }
+    const benefits = rawTier.benefits.map((benefit) => {
+      if (typeof benefit !== "string") {
+        throw new HttpsError("invalid-argument", "Each benefit must be a string.");
+      }
+      const normalized = benefit.trim();
+      if (!normalized || normalized.length > 120) {
+        throw new HttpsError(
+          "invalid-argument",
+          "Each benefit must be between 1 and 120 characters.",
+        );
+      }
+      return normalized;
+    });
+    if (new Set(benefits).size !== benefits.length) {
+      throw new HttpsError(
+        "invalid-argument",
+        `${id}.benefits must not contain duplicates.`,
+      );
+    }
+    if (rawTier.enabled && benefits.length === 0) {
+      throw new HttpsError(
+        "invalid-argument",
+        `${CREATOR_SUBSCRIPTION_TIER_NAMES[id]} requires at least one benefit.`,
+      );
+    }
+    return {
+      id,
+      name: CREATOR_SUBSCRIPTION_TIER_NAMES[id],
+      enabled: rawTier.enabled,
+      monthlyPriceCents,
+      benefits,
+    };
   });
-  if (new Set(benefits).size !== benefits.length) {
-    throw new HttpsError("invalid-argument", "benefits must not contain duplicates.");
+  const sortedTiers = [...tiers].sort(
+    (left, right) =>
+      CREATOR_SUBSCRIPTION_TIER_IDS.indexOf(left.id) -
+      CREATOR_SUBSCRIPTION_TIER_IDS.indexOf(right.id),
+  );
+  const enabledTiers = sortedTiers.filter((tier) => tier.enabled);
+  if (data.enabled && enabledTiers.length === 0) {
+    throw new HttpsError(
+      "invalid-argument",
+      "At least one tier must be enabled when subscriptions are enabled.",
+    );
   }
-  return {enabled: data.enabled, monthlyPriceCents, benefits};
+  for (let index = 1; index < enabledTiers.length; index += 1) {
+    if (enabledTiers[index].monthlyPriceCents <=
+        enabledTiers[index - 1].monthlyPriceCents) {
+      throw new HttpsError(
+        "invalid-argument",
+        "Enabled tiers must increase in price from Bronze through Gold.",
+      );
+    }
+  }
+  return {enabled: data.enabled, tiers: sortedTiers};
 }
 
 function creatorSubscriptionSummary(data) {
@@ -1749,17 +1951,45 @@ function creatorSubscriptionSummary(data) {
     currentPeriodEnd: Number.isFinite(Number(data.currentPeriodEnd)) ?
       Number(data.currentPeriodEnd) : null,
     cancelAtPeriodEnd: data.cancelAtPeriodEnd === true,
+    tierId: typeof data.tierId === "string" ? data.tierId : "bronze",
+    tierName: typeof data.tierName === "string" ? data.tierName : "Bronze",
+    monthlyPriceCents: Number.isInteger(data.monthlyPriceCents) ?
+      data.monthlyPriceCents : null,
+    pendingTierId: typeof data.pendingTierId === "string" ?
+      data.pendingTierId : null,
   };
 }
 
 function creatorOffer(creatorId, data) {
+  const tiers = normalizeCreatorSubscriptionTiers(data || {})
+    .map((tier, index) => {
+      const id = CREATOR_SUBSCRIPTION_TIER_IDS.includes(tier?.id) ?
+        tier.id :
+        CREATOR_SUBSCRIPTION_TIER_IDS[index] || "bronze";
+      return {
+        id,
+        name: CREATOR_SUBSCRIPTION_TIER_NAMES[id],
+        enabled: tier?.enabled === true,
+        monthlyPriceCents: Number.isInteger(tier?.monthlyPriceCents) ?
+          tier.monthlyPriceCents : null,
+        currency: "usd",
+        benefits: Array.isArray(tier?.benefits) ? tier.benefits : [],
+        stripePriceId: typeof tier?.stripePriceId === "string" ?
+          tier.stripePriceId : null,
+      };
+    })
+    .filter((tier) => tier.monthlyPriceCents !== null);
+  const primaryTier = tiers.find((tier) => tier.enabled) || tiers[0] || {
+    monthlyPriceCents: null,
+    benefits: [],
+  };
   return {
     creatorId,
     enabled: data?.enabled === true,
-    monthlyPriceCents: Number.isInteger(data?.monthlyPriceCents) ?
-      data.monthlyPriceCents : null,
+    monthlyPriceCents: primaryTier.monthlyPriceCents,
     currency: "usd",
-    benefits: Array.isArray(data?.benefits) ? data.benefits : [],
+    benefits: primaryTier.benefits,
+    tiers,
   };
 }
 
@@ -1813,8 +2043,12 @@ async function listCreatorSubscriptionMarketplaceHandler(request, deps = {}) {
   const settingsSnap = await firestore.collection("creator_subscription_settings")
     .where("enabled", "==", true).limit(100).get();
   const candidates = settingsSnap.docs.filter((doc) => {
-    const price = doc.data().monthlyPriceCents;
-    return Number.isInteger(price) && price >= minPriceCents && price <= maxPriceCents;
+    const offer = creatorOffer(doc.id, doc.data());
+    return offer.tiers.some((tier) =>
+      tier.enabled &&
+      tier.monthlyPriceCents >= minPriceCents &&
+      tier.monthlyPriceCents <= maxPriceCents,
+    );
   });
   const creatorsWithSearch = await Promise.all(candidates.map(async (doc) => {
     const data = doc.data();
@@ -1828,7 +2062,8 @@ async function listCreatorSubscriptionMarketplaceHandler(request, deps = {}) {
       creatorId,
       userSnap.exists ? userSnap.data() : null,
     );
-    const benefits = Array.isArray(data.benefits) ? data.benefits : [];
+    const benefits = creatorOffer(creatorId, data).tiers
+      .flatMap((tier) => tier.benefits);
     const searchText = [
       identity.displayName,
       identity.username,
@@ -1884,9 +2119,10 @@ async function retrieveCreatorConnectStatus(creatorId, deps = {}) {
   const stored = accountSnap.exists ? accountSnap.data() : null;
   if (!stored?.accountId) return publicConnectStatus(null, true);
 
-  const mapped = mapStripeConnectAccount(
-    await stripeClient.accounts.retrieve(stored.accountId),
-  );
+  const mapped = mapStripeConnectAccount(await withStripeRetry(
+    () => stripeClient.accounts.retrieve(stored.accountId),
+    deps,
+  ));
   await accountRef.set({
     ...mapped,
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -1925,10 +2161,20 @@ async function getCreatorSubscriptionOverviewHandler(request, deps = {}) {
     const cancelingCount = activeRows.filter(
       (row) => row.cancelAtPeriodEnd === true,
     ).length;
-    const monthlyPriceCents = offerSnap.exists &&
-      Number.isInteger(offerSnap.data().monthlyPriceCents) ?
-      offerSnap.data().monthlyPriceCents : 0;
-    const monthlyGrossCents = activeRows.length * monthlyPriceCents;
+    const offer = creatorOffer(
+      creatorId,
+      offerSnap.exists ? offerSnap.data() : null,
+    );
+    const tierPrices = new Map(
+      offer.tiers.map((tier) => [tier.id, tier.monthlyPriceCents]),
+    );
+    const monthlyGrossCents = activeRows.reduce(
+      (total, row) => total +
+        (Number.isInteger(row.monthlyPriceCents) ?
+          row.monthlyPriceCents :
+          tierPrices.get(row.tierId || "bronze") || 0),
+      0,
+    );
     const estimatedPlatformFeeCents = Math.round(
       monthlyGrossCents * CREATOR_SUBSCRIPTION_PLATFORM_FEE_PERCENT / 100,
     );
@@ -1981,6 +2227,73 @@ exports.getCreatorSubscriptionOverview = onCall({secrets: [STRIPE_SECRET]}, asyn
   getCreatorSubscriptionOverviewHandler(request),
 );
 
+async function syncCreatorSubscriptionTierPrices({
+  creatorId,
+  tiers,
+  existingTiers,
+  stripeClient,
+  deps,
+}) {
+  const existingById = new Map(
+    (existingTiers || []).map((tier) => [tier.id, tier]),
+  );
+  const synced = [];
+  for (const tier of tiers) {
+    const existing = existingById.get(tier.id);
+    if (existing?.monthlyPriceCents === tier.monthlyPriceCents &&
+        existing?.stripeProductId &&
+        existing?.stripePriceId) {
+      synced.push({...tier, ...{
+        stripeProductId: existing.stripeProductId,
+        stripePriceId: existing.stripePriceId,
+      }});
+      continue;
+    }
+
+    let stripeProductId = existing?.stripeProductId;
+    if (!stripeProductId) {
+      const product = await withStripeRetry(
+        () => stripeClient.products.create({
+          name: `MixVy ${tier.name} Creator Membership`,
+          metadata: {
+            productType: "creator_subscription",
+            creatorId,
+            tierId: tier.id,
+          },
+        }, {
+          idempotencyKey: `creator_tier_product_${creatorId}_${tier.id}`,
+        }),
+        deps,
+      );
+      stripeProductId = product.id;
+    }
+
+    const price = await withStripeRetry(
+      () => stripeClient.prices.create({
+        currency: "usd",
+        unit_amount: tier.monthlyPriceCents,
+        recurring: {interval: "month"},
+        product: stripeProductId,
+        metadata: {
+          productType: "creator_subscription",
+          creatorId,
+          tierId: tier.id,
+        },
+      }, {
+        idempotencyKey:
+          `creator_tier_price_${creatorId}_${tier.id}_${tier.monthlyPriceCents}`,
+      }),
+      deps,
+    );
+    synced.push({
+      ...tier,
+      stripeProductId,
+      stripePriceId: price.id,
+    });
+  }
+  return synced;
+}
+
 async function saveCreatorSubscriptionOfferHandler(request, deps = {}) {
   const creatorId = requireAuth(request);
   enforceRateLimit("saveCreatorSubscriptionOffer", creatorId);
@@ -2007,9 +2320,38 @@ async function saveCreatorSubscriptionOfferHandler(request, deps = {}) {
 
   const offerRef = firestore.collection("creator_subscription_settings").doc(creatorId);
   const existing = await offerRef.get();
+  let tiers = validated.tiers;
+  if (validated.enabled) {
+    const stripeClient = deps.stripeClient || getStripe();
+    tiers = await syncCreatorSubscriptionTierPrices({
+      creatorId,
+      tiers,
+      existingTiers: existing.exists ?
+        normalizeCreatorSubscriptionTiers(existing.data()) :
+        [],
+      stripeClient,
+      deps,
+    });
+  } else if (existing.exists) {
+    const existingById = new Map(
+      normalizeCreatorSubscriptionTiers(existing.data())
+        .map((tier) => [tier.id, tier]),
+    );
+    tiers = tiers.map((tier) => ({
+      ...tier,
+      stripeProductId: existingById.get(tier.id)?.stripeProductId || null,
+      stripePriceId: existingById.get(tier.id)?.stripePriceId || null,
+    }));
+  }
+  const bronze = tiers.find((tier) => tier.id === "bronze") || tiers[0];
   await offerRef.set({
     creatorId,
-    ...validated,
+    enabled: validated.enabled,
+    tiers,
+    monthlyPriceCents: bronze.monthlyPriceCents,
+    benefits: bronze.benefits,
+    stripeProductId: bronze.stripeProductId || null,
+    stripePriceId: bronze.stripePriceId || null,
     currency: "usd",
     platformFeePercent: CREATOR_SUBSCRIPTION_PLATFORM_FEE_PERCENT,
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -2031,7 +2373,7 @@ exports.saveCreatorSubscriptionOffer = onCall({secrets: [STRIPE_SECRET]}, async 
 function buildCreatorSubscriptionCheckoutPayload({
   subscriberId,
   creatorId,
-  offer,
+  tier,
   destinationAccountId,
 }) {
   const checkoutBaseUrl = getCheckoutBaseUrl();
@@ -2039,6 +2381,9 @@ function buildCreatorSubscriptionCheckoutPayload({
     productType: "creator_subscription",
     subscriberId,
     creatorId,
+    tierId: tier.id,
+    tierName: tier.name,
+    tierPriceCents: `${tier.monthlyPriceCents}`,
   };
   return {
     mode: "subscription",
@@ -2046,15 +2391,7 @@ function buildCreatorSubscriptionCheckoutPayload({
     client_reference_id: subscriberId,
     line_items: [{
       quantity: 1,
-      price_data: {
-        currency: "usd",
-        unit_amount: offer.monthlyPriceCents,
-        recurring: {interval: "month"},
-        product_data: {
-          name: "MixVy Creator Subscription",
-          metadata: {creatorId},
-        },
-      },
+      price: tier.stripePriceId,
     }],
     metadata,
     subscription_data: {
@@ -2075,6 +2412,8 @@ async function createCreatorSubscriptionCheckoutHandler(request, deps = {}) {
   const subscriberId = requireAuth(request);
   enforceRateLimit("createCreatorSubscriptionCheckout", subscriberId);
   const creatorId = parseIdField(request.data?.creatorId, "creatorId");
+  const tierId = parseIdField(request.data?.tierId || "bronze", "tierId")
+    .toLowerCase();
   if (subscriberId === creatorId) {
     throw new HttpsError("invalid-argument", "You cannot subscribe to yourself.");
   }
@@ -2088,6 +2427,14 @@ async function createCreatorSubscriptionCheckoutHandler(request, deps = {}) {
   if (!offerSnap.exists || offerSnap.data().enabled !== true) {
     throw new HttpsError("failed-precondition", "This creator offer is not enabled.");
   }
+  let tier = creatorOffer(creatorId, offerSnap.data()).tiers
+    .find((candidate) => candidate.id === tierId);
+  if (!tier?.enabled) {
+    throw new HttpsError(
+      "failed-precondition",
+      "This creator membership tier is not available.",
+    );
+  }
   if (existingSnap.exists &&
       ACTIVE_CREATOR_SUBSCRIPTION_STATUSES.has(existingSnap.data().status)) {
     throw new HttpsError("already-exists", "You already subscribe to this creator.");
@@ -2100,24 +2447,182 @@ async function createCreatorSubscriptionCheckoutHandler(request, deps = {}) {
       "This creator cannot accept subscriptions yet.",
     );
   }
+  if (!tier.stripePriceId) {
+    const syncedTiers = await syncCreatorSubscriptionTierPrices({
+      creatorId,
+      tiers: validateCreatorSubscriptionOffer({
+        enabled: offerSnap.data().enabled === true,
+        tiers: normalizeCreatorSubscriptionTiers(offerSnap.data()),
+      }).tiers,
+      existingTiers: normalizeCreatorSubscriptionTiers(offerSnap.data()),
+      stripeClient,
+      deps,
+    });
+    const bronze = syncedTiers.find((candidate) => candidate.id === "bronze") ||
+      syncedTiers[0];
+    await offerSnap.ref?.set?.({
+      tiers: syncedTiers,
+      monthlyPriceCents: bronze.monthlyPriceCents,
+      benefits: bronze.benefits,
+      stripeProductId: bronze.stripeProductId,
+      stripePriceId: bronze.stripePriceId,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    }, {merge: true});
+    if (!offerSnap.ref) {
+      await firestore.collection("creator_subscription_settings")
+        .doc(creatorId)
+        .set({
+          tiers: syncedTiers,
+          monthlyPriceCents: bronze.monthlyPriceCents,
+          benefits: bronze.benefits,
+          stripeProductId: bronze.stripeProductId,
+          stripePriceId: bronze.stripePriceId,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        }, {merge: true});
+    }
+    tier = syncedTiers.find((candidate) => candidate.id === tierId);
+  }
   const idempotencyKey = parseOptionalIdempotencyKey(request.data?.idempotencyKey);
   const payload = buildCreatorSubscriptionCheckoutPayload({
     subscriberId,
     creatorId,
-    offer: offerSnap.data(),
+    tier,
     destinationAccountId: connectStatus.accountId,
   });
-  const session = await stripeClient.checkout.sessions.create(
-    payload,
-    idempotencyKey ? {
+  const session = await withStripeRetry(
+    () => stripeClient.checkout.sessions.create(
+      payload,
+      idempotencyKey ? {
       idempotencyKey: `creator_subscription_${subscriberId}_${creatorId}_${idempotencyKey}`,
-    } : undefined,
+      } : undefined,
+    ),
+    deps,
   );
   return {url: session.url};
 }
 
 exports.createCreatorSubscriptionCheckout = onCall({secrets: [STRIPE_SECRET]}, async (request) =>
   createCreatorSubscriptionCheckoutHandler(request),
+);
+
+async function changeCreatorSubscriptionTierHandler(request, deps = {}) {
+  const subscriberId = requireAuth(request);
+  enforceRateLimit("changeCreatorSubscriptionTier", subscriberId);
+  const creatorId = parseIdField(request.data?.creatorId, "creatorId");
+  const targetTierId = parseIdField(request.data?.tierId, "tierId").toLowerCase();
+  const firestore = deps.firestore || db;
+  const stripeClient = deps.stripeClient || getStripe();
+  const subscriptionRef = firestore.collection("creator_subscriptions")
+    .doc(creatorSubscriptionDocId(subscriberId, creatorId));
+  const [settingsSnap, subscriptionSnap] = await Promise.all([
+    firestore.collection("creator_subscription_settings").doc(creatorId).get(),
+    subscriptionRef.get(),
+  ]);
+  if (!settingsSnap.exists || !subscriptionSnap.exists) {
+    throw new HttpsError("not-found", "Creator subscription not found.");
+  }
+  const targetTier = creatorOffer(creatorId, settingsSnap.data()).tiers
+    .find((tier) => tier.id === targetTierId);
+  if (!targetTier?.enabled || !targetTier.stripePriceId) {
+    throw new HttpsError("failed-precondition", "The selected tier is unavailable.");
+  }
+
+  const stored = subscriptionSnap.data();
+  if (!ACTIVE_CREATOR_SUBSCRIPTION_STATUSES.has(stored.status)) {
+    throw new HttpsError("failed-precondition", "The subscription is not active.");
+  }
+  const stripeSubscription = await withStripeRetry(
+    () => stripeClient.subscriptions.retrieve(stored.stripeSubscriptionId),
+    deps,
+  );
+  if (stripeSubscription.metadata?.subscriberId !== subscriberId ||
+      stripeSubscription.metadata?.creatorId !== creatorId) {
+    throw new HttpsError(
+      "permission-denied",
+      "Subscription ownership could not be verified.",
+    );
+  }
+  const item = stripeSubscription.items?.data?.[0];
+  if (!item?.id) {
+    throw new HttpsError("failed-precondition", "Stripe subscription item missing.");
+  }
+  const offer = creatorOffer(creatorId, settingsSnap.data());
+  const currentTierId = stored.tierId ||
+    stripeSubscription.metadata?.tierId ||
+    "bronze";
+  const currentTier = offer.tiers.find((tier) => tier.id === currentTierId);
+  if (!currentTier) {
+    throw new HttpsError("failed-precondition", "Current membership tier missing.");
+  }
+
+  const hasPendingDowngrade = Boolean(
+    stored.pendingTierId || stripeSubscription.metadata?.pendingTierId,
+  );
+  const cancelPendingDowngrade = targetTier.id === currentTier.id &&
+    hasPendingDowngrade;
+  if (targetTier.id === currentTier.id && !cancelPendingDowngrade) {
+    return {
+      subscription: creatorSubscriptionSummary(stored),
+      changeType: "unchanged",
+    };
+  }
+  const currentPriceCents = Number.isInteger(stored.monthlyPriceCents) ?
+    stored.monthlyPriceCents :
+    currentTier.monthlyPriceCents;
+  const isUpgrade = targetTier.monthlyPriceCents > currentPriceCents;
+  const metadata = {
+    ...stripeSubscription.metadata,
+    tierId: isUpgrade ? targetTier.id : currentTier.id,
+    tierName: isUpgrade ? targetTier.name : currentTier.name,
+    tierPriceCents: `${
+      isUpgrade ? targetTier.monthlyPriceCents : currentTier.monthlyPriceCents
+    }`,
+    pendingTierId:
+      isUpgrade || cancelPendingDowngrade ? "" : targetTier.id,
+  };
+  const updated = await withStripeRetry(
+    () => stripeClient.subscriptions.update(stripeSubscription.id, {
+      items: [{
+        id: item.id,
+        price: targetTier.stripePriceId,
+      }],
+      metadata,
+      proration_behavior:
+        isUpgrade ? "always_invoice" : "none",
+      ...(isUpgrade && {payment_behavior: "error_if_incomplete"}),
+    }, {
+      idempotencyKey: [
+        "creator_tier_change",
+        subscriberId,
+        creatorId,
+        targetTier.id,
+        request.data?.idempotencyKey || "default",
+      ].join("_"),
+    }),
+    deps,
+  );
+  const record = creatorSubscriptionRecord(updated, {
+    tierId: metadata.tierId,
+    tierName: metadata.tierName,
+    monthlyPriceCents: Number(metadata.tierPriceCents),
+    pendingTierId: metadata.pendingTierId || null,
+  });
+  await subscriptionRef.set({
+    ...record,
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  }, {merge: true});
+  return {
+    subscription: creatorSubscriptionSummary(record),
+    changeType: isUpgrade ?
+      "upgraded" :
+      cancelPendingDowngrade ?
+        "downgrade_canceled" :
+        "downgrade_scheduled",
+  };
+}
+
+exports.changeCreatorSubscriptionTier = onCall({secrets: [STRIPE_SECRET]}, async (request) =>
+  changeCreatorSubscriptionTierHandler(request),
 );
 
 function subscriptionPeriodEnd(subscription) {
@@ -2128,6 +2633,13 @@ function subscriptionPeriodEnd(subscription) {
 
 function creatorSubscriptionRecord(subscription, overrides = {}) {
   const status = subscription.status || overrides.status || "incomplete";
+  const tierId = subscription.metadata?.tierId || overrides.tierId || "bronze";
+  const tierName = subscription.metadata?.tierName ||
+    overrides.tierName ||
+    CREATOR_SUBSCRIPTION_TIER_NAMES[tierId] ||
+    "Bronze";
+  const itemPrice = subscription.items?.data?.[0]?.price;
+  const metadataPrice = Number(subscription.metadata?.tierPriceCents);
   return {
     subscriberId: subscription.metadata?.subscriberId || overrides.subscriberId,
     creatorId: subscription.metadata?.creatorId || overrides.creatorId,
@@ -2138,6 +2650,21 @@ function creatorSubscriptionRecord(subscription, overrides = {}) {
     currentPeriodEnd: subscriptionPeriodEnd(subscription),
     cancelAtPeriodEnd: subscription.cancel_at_period_end === true,
     terminal: TERMINAL_CREATOR_SUBSCRIPTION_STATUSES.has(status),
+    tierId,
+    tierName,
+    monthlyPriceCents: Number.isInteger(metadataPrice) ?
+      metadataPrice :
+      Number.isInteger(itemPrice?.unit_amount) ?
+        itemPrice.unit_amount :
+      Number.isInteger(overrides.monthlyPriceCents) ?
+        overrides.monthlyPriceCents :
+        null,
+    stripePriceId: typeof itemPrice?.id === "string" ?
+      itemPrice.id :
+      overrides.stripePriceId || null,
+    pendingTierId: subscription.metadata?.pendingTierId ||
+      overrides.pendingTierId ||
+      null,
   };
 }
 
@@ -2155,8 +2682,9 @@ async function cancelCreatorSubscriptionHandler(request, deps = {}) {
   }
 
   const stored = subscriptionSnap.data();
-  const stripeSubscription = await stripeClient.subscriptions.retrieve(
-    stored.stripeSubscriptionId,
+  const stripeSubscription = await withStripeRetry(
+    () => stripeClient.subscriptions.retrieve(stored.stripeSubscriptionId),
+    deps,
   );
   if (stripeSubscription.metadata?.subscriberId !== subscriberId ||
       stripeSubscription.metadata?.creatorId !== creatorId) {
@@ -2164,9 +2692,12 @@ async function cancelCreatorSubscriptionHandler(request, deps = {}) {
   }
   const updated = stripeSubscription.cancel_at_period_end ?
     stripeSubscription :
-    await stripeClient.subscriptions.update(stripeSubscription.id, {
-      cancel_at_period_end: true,
-    });
+    await withStripeRetry(
+      () => stripeClient.subscriptions.update(stripeSubscription.id, {
+        cancel_at_period_end: true,
+      }),
+      deps,
+    );
   const record = creatorSubscriptionRecord(updated);
   const shouldNotify = stored.cancelAtPeriodEnd !== true &&
     record.cancelAtPeriodEnd;
@@ -2940,20 +3471,45 @@ async function stripeWebhookHandler(req, res, deps = {}) {
     return res.status(400).send(`Webhook Error: ${err.message}`);
   }
 
+  try {
+    await processStripeWebhookEvent(event, {
+      firestore,
+      stripeClient,
+      eventId: event.id,
+      eventType: event.type,
+    });
+    await firestore.collection("stripe_webhook_failures").doc(event.id).delete();
+  } catch (error) {
+    await recordStripeWebhookFailure(event, error, {firestore});
+    logger.error("Stripe webhook processing failed", {
+      eventId: event.id,
+      eventType: event.type,
+      error: String(error?.message || error),
+    });
+    return res.status(500).send("Webhook processing failed");
+  }
+
+  return res.json({received: true});
+}
+
+async function processStripeWebhookEvent(event, deps = {}) {
+  const firestore = deps.firestore || db;
+  const stripeClient = deps.stripeClient || getStripe();
   if (event.type === "checkout.session.completed") {
     const session = event.data.object;
     if (session.metadata?.productType === "creator_subscription") {
       await handleCreatorSubscriptionCheckoutCompleted(session, {
         firestore,
         stripeClient,
-        eventId: event.id,
-        eventType: event.type,
+        eventId: deps.eventId || event.id,
+        eventType: deps.eventType || event.type,
+        ...deps,
       });
     } else {
       await handleCheckoutSessionCompleted(session, {
         firestore,
-        eventId: event.id,
-        eventType: event.type,
+        eventId: deps.eventId || event.id,
+        eventType: deps.eventType || event.type,
       });
     }
   }
@@ -2962,8 +3518,9 @@ async function stripeWebhookHandler(req, res, deps = {}) {
       event.type === "customer.subscription.deleted") {
     await handleCreatorSubscriptionChanged(event.data.object, {
       firestore,
-      eventId: event.id,
-      eventType: event.type,
+      eventId: deps.eventId || event.id,
+      eventType: deps.eventType || event.type,
+      ...deps,
     });
   }
 
@@ -2972,17 +3529,46 @@ async function stripeWebhookHandler(req, res, deps = {}) {
     await handleCreatorSubscriptionInvoice(event.data.object, {
       firestore,
       stripeClient,
-      eventId: event.id,
-      eventType: event.type,
+      eventId: deps.eventId || event.id,
+      eventType: deps.eventType || event.type,
+      ...deps,
     });
   }
 
   if (event.type === "charge.refunded") {
     const charge = event.data.object;
-    await handleChargeRefunded(charge, {firestore, eventId: event.id, eventType: event.type});
+    await handleChargeRefunded(charge, {
+      firestore,
+      eventId: deps.eventId || event.id,
+      eventType: deps.eventType || event.type,
+    });
   }
+}
 
-  return res.json({received: true});
+async function recordStripeWebhookFailure(event, error, deps = {}) {
+  const firestore = deps.firestore || db;
+  const failureRef = firestore.collection("stripe_webhook_failures").doc(event.id);
+  await firestore.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(failureRef);
+    const attemptCount = snapshot.exists ?
+      Number(snapshot.data().attemptCount || 0) + 1 :
+      1;
+    const retryDelayMinutes = Math.min(60, 2 ** (attemptCount - 1));
+    transaction.set(failureRef, {
+      eventId: event.id,
+      eventType: event.type,
+      attemptCount,
+      status: attemptCount >= 8 ? "exhausted" : "pending",
+      lastError: String(error?.message || error).slice(0, 500),
+      nextRetryAt: admin.firestore.Timestamp.fromMillis(
+        Date.now() + retryDelayMinutes * 60 * 1000,
+      ),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      ...(!snapshot.exists && {
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      }),
+    }, {merge: true});
+  });
 }
 
 function lifecycleNotificationPayloads(record, previous, eventType) {
@@ -3127,7 +3713,10 @@ async function handleCreatorSubscriptionCheckoutCompleted(session, deps = {}) {
     return {updated: false, reason: "missing_metadata"};
   }
   const stripeClient = deps.stripeClient || getStripe();
-  const subscription = await stripeClient.subscriptions.retrieve(subscriptionId);
+  const subscription = await withStripeRetry(
+    () => stripeClient.subscriptions.retrieve(subscriptionId),
+    deps,
+  );
   const record = creatorSubscriptionRecord(subscription, {
     subscriberId,
     creatorId,
@@ -3159,9 +3748,31 @@ async function handleCreatorSubscriptionInvoice(invoice, deps = {}) {
       invoice.parent?.subscription_details?.subscription;
   if (!subscriptionId) return {updated: false, reason: "no_subscription"};
   const stripeClient = deps.stripeClient || getStripe();
-  const subscription = await stripeClient.subscriptions.retrieve(subscriptionId);
+  let subscription = await withStripeRetry(
+    () => stripeClient.subscriptions.retrieve(subscriptionId),
+    deps,
+  );
   if (subscription.metadata?.productType !== "creator_subscription") {
     return {updated: false, reason: "not_creator_subscription"};
+  }
+  const pendingTierId = subscription.metadata?.pendingTierId;
+  if (deps.eventType === "invoice.paid" && pendingTierId) {
+    const itemPrice = subscription.items?.data?.[0]?.price;
+    subscription = await withStripeRetry(
+      () => stripeClient.subscriptions.update(subscription.id, {
+        metadata: {
+          ...subscription.metadata,
+          tierId: pendingTierId,
+          tierName: CREATOR_SUBSCRIPTION_TIER_NAMES[pendingTierId],
+          tierPriceCents: `${itemPrice?.unit_amount || ""}`,
+          pendingTierId: "",
+        },
+      }, {
+        idempotencyKey:
+          `creator_tier_promote_${subscription.id}_${invoice.id}`,
+      }),
+      deps,
+    );
   }
   const record = creatorSubscriptionRecord(subscription);
   return writeCreatorSubscriptionEvent(record, deps);
@@ -3182,8 +3793,9 @@ async function reconcileCreatorSubscriptionsHandler(deps = {}) {
     if (!stored.stripeSubscriptionId) continue;
     checked += 1;
     try {
-      const subscription = await stripeClient.subscriptions.retrieve(
-        stored.stripeSubscriptionId,
+      const subscription = await withStripeRetry(
+        () => stripeClient.subscriptions.retrieve(stored.stripeSubscriptionId),
+        deps,
       );
       if (subscription.metadata?.productType !== "creator_subscription" ||
           subscription.metadata?.subscriberId !== stored.subscriberId ||
@@ -3309,6 +3921,50 @@ async function handleChargeRefunded(charge, deps = {}) {
 exports.stripeWebhook = functionsV1.runWith({secrets: ["STRIPE_WEBHOOK_SECRET"]}).https.onRequest(async (req, res) => {
   return stripeWebhookHandler(req, res);
 });
+
+async function retryFailedStripeWebhooksHandler(deps = {}) {
+  const firestore = deps.firestore || db;
+  const stripeClient = deps.stripeClient || getStripe();
+  const failures = await firestore.collection("stripe_webhook_failures")
+    .where("status", "==", "pending")
+    .limit(25)
+    .get();
+  let processed = 0;
+  let recovered = 0;
+  let failed = 0;
+  for (const failureDoc of failures.docs) {
+    const failure = failureDoc.data();
+    if (timestampMillis(failure.nextRetryAt) > Date.now()) continue;
+    processed += 1;
+    try {
+      const event = await withStripeRetry(
+        () => stripeClient.events.retrieve(failure.eventId),
+        deps,
+      );
+      await processStripeWebhookEvent(event, {
+        firestore,
+        stripeClient,
+        eventId: event.id,
+        eventType: event.type,
+        ...deps,
+      });
+      await failureDoc.ref.delete();
+      recovered += 1;
+    } catch (error) {
+      await recordStripeWebhookFailure({
+        id: failure.eventId,
+        type: failure.eventType,
+      }, error, {firestore});
+      failed += 1;
+    }
+  }
+  return {processed, recovered, failed};
+}
+
+exports.retryFailedStripeWebhooks = onSchedule({
+  schedule: "every 5 minutes",
+  secrets: [STRIPE_SECRET],
+}, async () => retryFailedStripeWebhooksHandler());
 
 // Admin callable: grant or revoke a VIP entitlement manually.
 // Only callable by users with admin: true on their Firestore user doc.
@@ -3600,6 +4256,9 @@ function existingSpeedDatingMatch(queueData) {
     partnerId: typeof queueData.partnerId === "string" ?
       queueData.partnerId :
       undefined,
+    roomId: typeof queueData.roomId === "string" ?
+      queueData.roomId :
+      undefined,
   };
 }
 
@@ -3629,6 +4288,7 @@ async function claimSpeedDatingMatch({
   uid,
   partnerId,
   expiresAt,
+  roomRef,
 }) {
   return firestore.runTransaction(async (tx) => {
     const [ownQueue, partnerQueue] = await Promise.all([
@@ -3645,24 +4305,53 @@ async function claimSpeedDatingMatch({
 
     tx.set(sessionRef, {
       participantIds: [uid, partnerId],
+      roomId: roomRef.id,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
       expiresAt,
       active: true,
+    });
+    tx.set(roomRef, {
+      name: "Speed Date",
+      meta: {title: "Speed Date"},
+      description: "Private speed date session",
+      hostId: uid,
+      ownerId: uid,
+      adminUserIds: [],
+      isLive: true,
+      isAdult: false,
+      allowGuestAccess: false,
+      isLocked: true,
+      category: "speed_dating",
+      memberCount: 2,
+      stageUserIds: [uid, partnerId],
+      stageUserAvatarUrls: [],
+      audienceUserIds: [],
+      audienceUserAvatarUrls: [],
+      coHosts: [],
+      tags: ["speed_dating", "private"],
+      maxSpeakers: 2,
+      speakerSyncVersion: 1,
+      expiresAt,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     });
     tx.update(queueRef, {
       matched: true,
       sessionId: sessionRef.id,
       partnerId,
+      roomId: roomRef.id,
     });
     tx.update(partnerRef, {
       matched: true,
       sessionId: sessionRef.id,
       partnerId: uid,
+      roomId: roomRef.id,
     });
     return {
       matched: true,
       sessionId: sessionRef.id,
       partnerId,
+      roomId: roomRef.id,
     };
   });
 }
@@ -3769,6 +4458,7 @@ async function joinSpeedDatingQueueHandler(request) {
 
   // Create a session atomically
   const sessionRef = db.collection("speed_dating_sessions").doc();
+  const roomRef = db.collection("rooms").doc();
   const expiresAt = admin.firestore.Timestamp.fromMillis(
     Date.now() + SPEED_DATING_SESSION_SECONDS * 1000,
   );
@@ -3781,6 +4471,7 @@ async function joinSpeedDatingQueueHandler(request) {
     uid,
     partnerId,
     expiresAt,
+    roomRef,
   });
   if (!match) return {matched: false};
   if (match.sessionId !== sessionRef.id) return match;
@@ -4242,12 +4933,16 @@ exports.feed = onRequest(
           audienceUserIds: [],
           stageUserAvatarUrls: [],
           audienceUserAvatarUrls: [],
+          participantAvatarUrlsById: {},
         };
         const userId = String(data.userId || participantDoc.id).trim();
         if (!userId) continue;
 
         const role = String(data.role || "audience").trim().toLowerCase();
         const photoUrl = String(data.photoUrl || "").trim();
+        if (photoUrl) {
+          participant.participantAvatarUrlsById[userId] = photoUrl;
+        }
         if (stageRoles.has(role)) {
           participant.stageUserIds.push(userId);
           participant.stageUserAvatarUrls.push(photoUrl);
@@ -4266,6 +4961,7 @@ exports.feed = onRequest(
             audienceUserIds: [],
             stageUserAvatarUrls: [],
             audienceUserAvatarUrls: [],
+            participantAvatarUrlsById: {},
           };
           return {
             id: doc.id,
@@ -5252,13 +5948,18 @@ exports.__testing = {
   getCreatorSubscriptionOverviewHandler,
   saveCreatorSubscriptionOfferHandler,
   createCreatorSubscriptionCheckoutHandler,
+  changeCreatorSubscriptionTierHandler,
   cancelCreatorSubscriptionHandler,
   validateCreatorSubscriptionOffer,
+  syncCreatorSubscriptionTierPrices,
   buildCreatorSubscriptionCheckoutPayload,
   handleCreatorSubscriptionCheckoutCompleted,
   handleCreatorSubscriptionChanged,
   handleCreatorSubscriptionInvoice,
   reconcileCreatorSubscriptionsHandler,
+  retryFailedStripeWebhooksHandler,
+  processStripeWebhookEvent,
+  recordStripeWebhookFailure,
   creatorSubscriptionDocId,
   listCreatorSubscriptionMarketplaceHandler,
   publishCreatorSubscriberUpdateHandler,
@@ -5277,6 +5978,8 @@ exports.__testing = {
   getCheckoutBaseUrl,
   mapStripeConnectAccount,
   ensureStripeConnectAccount,
+  withStripeRetry,
+  isRetryableStripeError,
   requireAuth,
   parsePositiveAmount,
   ensureUserExists,

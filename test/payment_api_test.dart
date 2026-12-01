@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mixvy/services/creator_subscription_service.dart';
 import 'package:mixvy/services/payment_api.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -285,15 +286,29 @@ void main() {
 
     await paymentApi.saveCreatorSubscriptionOffer(
       enabled: true,
-      monthlyPriceCents: 999,
-      benefits: const <String>['Premium access'],
+      tiers: const <CreatorSubscriptionTier>[
+        CreatorSubscriptionTier(
+          id: 'bronze',
+          name: 'Bronze',
+          enabled: true,
+          monthlyPriceCents: 999,
+          currency: 'usd',
+          benefits: <String>['Premium access'],
+        ),
+      ],
     );
 
     expect(functionsGateway.calls.single.name, 'saveCreatorSubscriptionOffer');
     expect(functionsGateway.calls.single.payload, <String, dynamic>{
       'enabled': true,
-      'monthlyPriceCents': 999,
-      'benefits': <String>['Premium access'],
+      'tiers': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 'bronze',
+          'enabled': true,
+          'monthlyPriceCents': 999,
+          'benefits': <String>['Premium access'],
+        },
+      ],
     });
   });
 
@@ -306,10 +321,93 @@ void main() {
     );
 
     await expectLater(
-      () => paymentApi.createCreatorSubscriptionCheckout(' '),
+      () => paymentApi.createCreatorSubscriptionCheckout(' ', 'bronze'),
       throwsA(isA<Exception>()),
     );
     expect(functionsGateway.calls, isEmpty);
+  });
+
+  test('creator checkout sends tier and idempotency metadata', () async {
+    final functionsGateway = FakePaymentFunctionsGateway(
+      responses: const <String, dynamic>{
+        'url': 'https://checkout.stripe.com/c/pay/cs_test_123',
+      },
+    );
+    final paymentApi = PaymentApi(
+      MockRef(),
+      functionsGateway: functionsGateway,
+      authGateway: FakePaymentAuthGateway(mockUser),
+    );
+
+    final url = await paymentApi.createCreatorSubscriptionCheckout(
+      ' creator-9 ',
+      'silver',
+    );
+
+    expect(url, 'https://checkout.stripe.com/c/pay/cs_test_123');
+    expect(
+      functionsGateway.calls.single.name,
+      'createCreatorSubscriptionCheckout',
+    );
+    expect(functionsGateway.calls.single.payload['creatorId'], 'creator-9');
+    expect(functionsGateway.calls.single.payload['tierId'], 'silver');
+    expect(
+      functionsGateway.calls.single.payload['idempotencyKey'],
+      startsWith('checkout_'),
+    );
+  });
+
+  test('creator checkout rejects non-Stripe redirect URLs', () async {
+    final functionsGateway = FakePaymentFunctionsGateway(
+      responses: const <String, dynamic>{
+        'url': 'https://malicious.example/checkout',
+      },
+    );
+    final paymentApi = PaymentApi(
+      MockRef(),
+      functionsGateway: functionsGateway,
+      authGateway: FakePaymentAuthGateway(mockUser),
+    );
+
+    await expectLater(
+      () => paymentApi.createCreatorSubscriptionCheckout(
+        'creator-9',
+        'bronze',
+      ),
+      throwsA(isA<Exception>()),
+    );
+  });
+
+  test('tier changes refresh the creator overview', () async {
+    final functionsGateway = FakePaymentFunctionsGateway(
+      responses: const <String, dynamic>{
+        'isOwner': false,
+        'offer': <String, dynamic>{
+          'creatorId': 'creator-9',
+          'enabled': true,
+          'monthlyPriceCents': 499,
+          'benefits': <String>['Private lounges'],
+        },
+      },
+    );
+    final paymentApi = PaymentApi(
+      MockRef(),
+      functionsGateway: functionsGateway,
+      authGateway: FakePaymentAuthGateway(mockUser),
+    );
+
+    await paymentApi.changeCreatorSubscriptionTier('creator-9', 'gold');
+
+    expect(functionsGateway.calls, hasLength(2));
+    expect(
+      functionsGateway.calls.first.name,
+      'changeCreatorSubscriptionTier',
+    );
+    expect(functionsGateway.calls.first.payload['tierId'], 'gold');
+    expect(
+      functionsGateway.calls.last.name,
+      'getCreatorSubscriptionOverview',
+    );
   });
 
   test('listCreatorSubscriptionMarketplace maps safe creator offers', () async {
@@ -342,7 +440,8 @@ void main() {
       query: ' curve ',
     );
 
-    expect(functionsGateway.calls.single.name, 'listCreatorSubscriptionMarketplace');
+    expect(functionsGateway.calls.single.name,
+        'listCreatorSubscriptionMarketplace');
     expect(functionsGateway.calls.single.payload['query'], 'curve');
     expect(creators.single.displayName, 'CURVE');
     expect(creators.single.offer.monthlyPriceCents, 499);
@@ -369,7 +468,8 @@ void main() {
       ' Private update ',
     );
 
-    expect(functionsGateway.calls.single.name, 'publishCreatorSubscriberUpdate');
+    expect(
+        functionsGateway.calls.single.name, 'publishCreatorSubscriberUpdate');
     expect(functionsGateway.calls.single.payload['text'], 'Private update');
     expect(update.id, 'update-1');
     expect(update.text, 'Private update');

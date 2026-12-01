@@ -14,6 +14,9 @@ class PrimaryNavigationShell extends StatelessWidget {
     required this.onBetaFeedbackSelected,
     required this.child,
     this.activeRoomId,
+    this.activeRoomName,
+    this.onLeaveRoom,
+    this.isLeavingRoom = false,
     this.onReturnToRoom,
   });
 
@@ -30,6 +33,9 @@ class PrimaryNavigationShell extends StatelessWidget {
   final VoidCallback onBetaFeedbackSelected;
   final Widget child;
   final String? activeRoomId;
+  final String? activeRoomName;
+  final VoidCallback? onLeaveRoom;
+  final bool isLeavingRoom;
   final VoidCallback? onReturnToRoom;
 
   static const _items = <({IconData icon, String label})>[
@@ -51,7 +57,9 @@ class PrimaryNavigationShell extends StatelessWidget {
       builder: (context, constraints) {
         final useDesktopNavigation =
             constraints.maxWidth >= AppBreakpoints.medium;
-        final shellChild = _buildShellChild();
+        final shellChild = _buildShellChild(
+          useCompactActions: !useDesktopNavigation,
+        );
 
         return MessengerDesktopOverlay(
           child: Scaffold(
@@ -166,10 +174,14 @@ class PrimaryNavigationShell extends StatelessWidget {
     );
   }
 
-  Widget _buildShellChild() {
+  Widget _buildShellChild({required bool useCompactActions}) {
     if ((activeRoomId ?? '').trim().isEmpty || onReturnToRoom == null) {
       return child;
     }
+    final normalizedRoomName = activeRoomName?.trim() ?? '';
+    final connectedRoomLabel = normalizedRoomName.isEmpty
+        ? 'You are still connected to a room'
+        : 'You are still connected to $normalizedRoomName';
 
     return Column(
       children: [
@@ -190,25 +202,78 @@ class PrimaryNavigationShell extends StatelessWidget {
                       size: 20,
                     ),
                     const SizedBox(width: 10),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'You are still connected to a room',
-                        style: TextStyle(
+                        connectedRoomLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
                           color: Color(0xFFF7EDE2),
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    FilledButton.icon(
-                      key: const ValueKey<String>('return-to-room-button'),
-                      onPressed: onReturnToRoom,
-                      icon: const Icon(Icons.login_rounded, size: 18),
-                      label: const Text('Return to Room'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFD4AF37),
-                        foregroundColor: const Color(0xFF0B0B0B),
+                    const SizedBox(width: 8),
+                    if (useCompactActions)
+                      IconButton(
+                        key: const ValueKey<String>(
+                          'leave-active-room-button',
+                        ),
+                        tooltip: isLeavingRoom ? 'Leaving room' : 'Leave room',
+                        onPressed: onLeaveRoom,
+                        color: const Color(0xFFFF8A8A),
+                        icon: isLeavingRoom
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.logout_rounded),
+                      )
+                    else
+                      OutlinedButton.icon(
+                        key: const ValueKey<String>(
+                          'leave-active-room-button',
+                        ),
+                        onPressed: onLeaveRoom,
+                        icon: isLeavingRoom
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.logout_rounded, size: 18),
+                        label: Text(isLeavingRoom ? 'Leaving...' : 'Leave'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFFF8A8A),
+                          side: const BorderSide(color: Color(0x99FF5C5C)),
+                        ),
                       ),
-                    ),
+                    const SizedBox(width: 8),
+                    if (useCompactActions)
+                      IconButton.filled(
+                        key: const ValueKey<String>('return-to-room-button'),
+                        tooltip: 'Return to room',
+                        onPressed: onReturnToRoom,
+                        style: IconButton.styleFrom(
+                          backgroundColor: const Color(0xFFD4AF37),
+                          foregroundColor: const Color(0xFF0B0B0B),
+                        ),
+                        icon: const Icon(Icons.login_rounded),
+                      )
+                    else
+                      FilledButton.icon(
+                        key: const ValueKey<String>('return-to-room-button'),
+                        onPressed: onReturnToRoom,
+                        icon: const Icon(Icons.login_rounded, size: 18),
+                        label: const Text('Return to Room'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFD4AF37),
+                          foregroundColor: const Color(0xFF0B0B0B),
+                        ),
+                      ),
                   ],
                 ),
               ),

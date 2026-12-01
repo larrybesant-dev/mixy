@@ -17,6 +17,7 @@ const {
   Timestamp,
   collection,
   collectionGroup,
+  deleteField,
   deleteDoc,
   doc,
   getDoc,
@@ -24,6 +25,7 @@ const {
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -330,6 +332,18 @@ describe("firestore rules", () => {
         {status: "canceled"},
       ),
     );
+    await assertFails(
+      getDoc(doc(creatorDb, "stripe_webhook_failures", "evt_private")),
+    );
+    await assertFails(
+      setDoc(doc(creatorDb, "stripe_webhook_failures", "evt_private"), {
+        eventId: "evt_private",
+        status: "pending",
+      }),
+    );
+    await assertFails(
+      getDoc(doc(creatorDb, "stripe_operation_failures", "op_private")),
+    );
   });
 
   it("keeps subscriber-only updates and reports behind callable functions", async () => {
@@ -542,11 +556,21 @@ describe("firestore rules", () => {
         userId: "user-2",
         role: "audience",
       });
+      await setDoc(doc(db, "rooms", "room-whisper-1", "participants", "user-3"), {
+        userId: "user-3",
+        role: "audience",
+      });
+      await setDoc(doc(db, "rooms", "room-whisper-1", "participants", "user-4"), {
+        userId: "user-4",
+        role: "moderator",
+      });
     });
 
     const senderDb = testEnv.authenticatedContext("user-1").firestore();
     const recipientDb = testEnv.authenticatedContext("user-2").firestore();
     const outsiderDb = testEnv.authenticatedContext("user-3").firestore();
+    const hostDb = testEnv.authenticatedContext("host-1").firestore();
+    const moderatorDb = testEnv.authenticatedContext("user-4").firestore();
     const whisperPath = [
       "rooms",
       "room-whisper-1",
@@ -570,6 +594,8 @@ describe("firestore rules", () => {
     await assertSucceeds(getDoc(doc(senderDb, ...whisperPath)));
     await assertSucceeds(getDoc(doc(recipientDb, ...whisperPath)));
     await assertFails(getDoc(doc(outsiderDb, ...whisperPath)));
+    await assertFails(getDoc(doc(hostDb, ...whisperPath)));
+    await assertFails(getDoc(doc(moderatorDb, ...whisperPath)));
     await assertSucceeds(getDocs(query(
       collection(senderDb, "rooms", "room-whisper-1", "whispers"),
       where("participantIds", "array-contains", "user-1"),
@@ -585,6 +611,27 @@ describe("firestore rules", () => {
       where("participantIds", "array-contains", "user-1"),
       limit(100),
     )));
+    await assertFails(setDoc(
+      doc(senderDb, "rooms", "room-whisper-1", "whispers", "forged-recipient"),
+      {
+        ...whisper,
+        id: "forged-recipient",
+        recipientId: "user-2",
+        participantIds: ["user-1", "user-3"],
+      },
+    ));
+    await assertFails(setDoc(
+      doc(senderDb, "rooms", "room-whisper-1", "whispers", "forged-list"),
+      {
+        ...whisper,
+        id: "forged-list",
+        participantIds: ["user-1", "user-2", "host-1"],
+      },
+    ));
+    await assertFails(updateDoc(doc(senderDb, ...whisperPath), {
+      content: "changed",
+    }));
+    await assertFails(deleteDoc(doc(recipientDb, ...whisperPath)));
   });
 
   it("enforces canonical follows edge writes", async () => {
@@ -1631,5 +1678,450 @@ describe("firestore rules", () => {
     await assertSucceeds(updateDoc(doc(participantDb, "friend_links", "fl-stranger-1"), {
       users: ["user-A", "user-B"], status: "accepted",
     }));
+  });
+
+  it("allows only the room host to force mute and the participant to consent to unmute", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "rooms", "room-host-mute"), {
+        hostId: "host-1",
+        ownerId: "host-1",
+        isAdult: false,
+      });
+      await setDoc(doc(db, "rooms", "room-host-mute", "participants", "user-1"), {
+        userId: "user-1",
+        role: "audience",
+        isMuted: false,
+      });
+    });
+
+    const hostDb = testEnv.authenticatedContext("host-1").firestore();
+    const participantDb = testEnv.authenticatedContext("user-1").firestore();
+    const strangerDb = testEnv.authenticatedContext("user-2").firestore();
+    const participantPath = ["rooms", "room-host-mute", "participants", "user-1"];
+
+    await assertFails(updateDoc(doc(participantDb, ...participantPath), {
+      isMuted: true,
+      mutedBy: "user-1",
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(strangerDb, ...participantPath), {
+      isMuted: true,
+      mutedBy: "user-2",
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(hostDb, ...participantPath), {
+      isMuted: true,
+      mutedBy: "host-1",
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(participantDb, ...participantPath), {
+      isMuted: false,
+      mutedBy: deleteField(),
+      updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it("limits room population updates to the caller's own audience lifecycle", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "rooms", "room-population"), {
+        name: "Population room",
+        hostId: "host-1",
+        ownerId: "host-1",
+        isLive: true,
+        isAdult: false,
+        isLocked: false,
+        audienceUserIds: ["listener-1"],
+        stageUserIds: ["speaker-1"],
+        participantAvatarUrlsById: {
+          "listener-1": "listener.png",
+          "speaker-1": "speaker.png",
+        },
+        memberCount: 2,
+        spotlightUserId: "speaker-1",
+      });
+      await setDoc(
+        doc(db, "rooms", "room-population", "participants", "listener-1"),
+        {userId: "listener-1", role: "audience"},
+      );
+    });
+
+    const attackerDb = testEnv.authenticatedContext("attacker-1").firestore();
+    const hostDb = testEnv.authenticatedContext("host-1").firestore();
+    const roomRef = doc(attackerDb, "rooms", "room-population");
+
+    await assertFails(updateDoc(roomRef, {
+      stageUserIds: ["speaker-1", "attacker-1"],
+      memberCount: 3,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(roomRef, {
+      audienceUserIds: [],
+      memberCount: 1,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(roomRef, {memberCount: 999}));
+    await assertFails(updateDoc(roomRef, {spotlightUserId: "attacker-1"}));
+    await assertFails(updateDoc(roomRef, {
+      audienceUserAvatarUrls: ["attacker.png"],
+    }));
+    await assertFails(updateDoc(roomRef, {
+      participantAvatarUrlsById: {
+        "listener-1": "attacker.png",
+        "speaker-1": "speaker.png",
+      },
+    }));
+    await assertFails(updateDoc(roomRef, {
+      audienceUserIds: ["listener-1", "attacker-1"],
+      memberCount: 3,
+      updatedAt: serverTimestamp(),
+    }));
+
+    await assertSucceeds(runTransaction(attackerDb, async (transaction) => {
+      transaction.set(
+        doc(
+          attackerDb,
+          "rooms",
+          "room-population",
+          "participants",
+          "attacker-1",
+        ),
+        {
+          userId: "attacker-1",
+          role: "audience",
+          isMuted: false,
+          isBanned: false,
+          joinedAt: serverTimestamp(),
+          lastActiveAt: serverTimestamp(),
+        },
+      );
+      transaction.update(roomRef, {
+        audienceUserIds: ["listener-1", "attacker-1"],
+        audienceUserAvatarUrls: [],
+        stageUserIds: ["speaker-1"],
+        stageUserAvatarUrls: [],
+        participantAvatarUrlsById: {
+          "listener-1": "listener.png",
+          "speaker-1": "speaker.png",
+          "attacker-1": "attacker.png",
+        },
+        memberCount: 3,
+        updatedAt: serverTimestamp(),
+      });
+    }));
+
+    await assertSucceeds(runTransaction(attackerDb, async (transaction) => {
+      transaction.update(roomRef, {
+        audienceUserIds: ["listener-1"],
+        stageUserIds: ["speaker-1"],
+        participantAvatarUrlsById: {
+          "listener-1": "listener.png",
+          "speaker-1": "speaker.png",
+        },
+        memberCount: 2,
+        updatedAt: serverTimestamp(),
+      });
+      transaction.delete(
+        doc(
+          attackerDb,
+          "rooms",
+          "room-population",
+          "participants",
+          "attacker-1",
+        ),
+      );
+    }));
+
+    await assertSucceeds(updateDoc(
+      doc(hostDb, "rooms", "room-population"),
+      {
+        audienceUserIds: ["listener-1", "speaker-1"],
+        stageUserIds: [],
+        memberCount: 2,
+        spotlightUserId: null,
+        updatedAt: serverTimestamp(),
+      },
+    ));
+  });
+
+  it("prevents participant and member role self-promotion", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "rooms", "room-roles"), {
+        hostId: "host-1",
+        ownerId: "host-1",
+        isAdult: false,
+        isLocked: false,
+      });
+      for (const queueName of ["mic_access_requests", "micQueue"]) {
+        await setDoc(doc(db, "rooms", "room-roles", queueName, "request-1"), {
+          id: "request-1",
+          roomId: "room-roles",
+          requesterId: "listener-1",
+          hostId: "host-1",
+          status: "pending",
+          priority: 1,
+          expiresAt: Timestamp.fromDate(new Date(Date.now() + 60000)),
+          createdAt: Timestamp.now(),
+          updatedAt: Timestamp.now(),
+        });
+      }
+    });
+
+    const audienceDb = testEnv.authenticatedContext("audience-1").firestore();
+    await assertSucceeds(setDoc(
+      doc(audienceDb, "rooms", "room-roles", "participants", "audience-1"),
+      {
+        userId: "audience-1",
+        role: "audience",
+        isMuted: false,
+        isBanned: false,
+        joinedAt: serverTimestamp(),
+        lastActiveAt: serverTimestamp(),
+      },
+    ));
+
+    for (const role of ["moderator", "cohost", "host", "admin", "speaker"]) {
+      const userId = `self-${role}`;
+      const db = testEnv.authenticatedContext(userId).firestore();
+      await assertFails(setDoc(
+        doc(db, "rooms", "room-roles", "participants", userId),
+        {userId, role, joinedAt: serverTimestamp()},
+      ));
+    }
+
+    const hostDb = testEnv.authenticatedContext("host-1").firestore();
+    await assertSucceeds(setDoc(
+      doc(hostDb, "rooms", "room-roles", "participants", "host-1"),
+      {
+        userId: "host-1",
+        role: "host",
+        isMuted: false,
+        isBanned: false,
+        joinedAt: serverTimestamp(),
+        lastActiveAt: serverTimestamp(),
+      },
+    ));
+
+    const attackerDb = testEnv.authenticatedContext("attacker-1").firestore();
+    await assertFails(setDoc(
+      doc(attackerDb, "rooms", "room-roles", "participants", "attacker-1"),
+      {
+        userId: "attacker-1",
+        role: "audience",
+        rankTier: 999,
+        joinedAt: serverTimestamp(),
+      },
+    ));
+    await assertFails(setDoc(
+      doc(attackerDb, "rooms", "room-roles", "participants", "victim-1"),
+      {userId: "victim-1", role: "audience"},
+    ));
+    await assertFails(setDoc(
+      doc(attackerDb, "rooms", "room-roles", "members", "attacker-1"),
+      {
+        userId: "attacker-1",
+        role: "owner",
+        joinedAt: serverTimestamp(),
+        lastActiveAt: serverTimestamp(),
+      },
+    ));
+
+    for (const queueName of ["mic_access_requests", "micQueue"]) {
+      await assertFails(updateDoc(
+        doc(audienceDb, "rooms", "room-roles", queueName, "request-1"),
+        {status: "approved", updatedAt: serverTimestamp()},
+      ));
+    }
+  });
+
+  it("blocks anonymous sensitive room reads and protects gift events", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "rooms", "room-private-data"), {
+        hostId: "host-1",
+        ownerId: "host-1",
+        isAdult: false,
+        allowGuestAccess: true,
+      });
+      await setDoc(
+        doc(db, "rooms", "room-private-data", "participants", "user-1"),
+        {userId: "user-1", role: "audience"},
+      );
+      await setDoc(
+        doc(db, "rooms", "room-private-data", "presence", "user-1"),
+        {online: true},
+      );
+      await setDoc(
+        doc(db, "rooms", "room-private-data", "mod_log", "entry-1"),
+        {action: "mute"},
+      );
+      await setDoc(
+        doc(db, "rooms", "room-private-data", "policies", "settings"),
+        {allowChat: true},
+      );
+      await setDoc(
+        doc(db, "rooms", "room-private-data", "slots", "slot-1"),
+        {userId: "user-1"},
+      );
+      await setDoc(
+        doc(db, "rooms", "room-private-data", "photos", "photo-1"),
+        {url: "https://example.invalid/photo.png"},
+      );
+      await setDoc(
+        doc(db, "rooms", "room-private-data", "gift_events", "gift-1"),
+        {senderId: "user-1", receiverId: "user-2", coinValue: 100},
+      );
+    });
+
+    const anonDb = testEnv.unauthenticatedContext().firestore();
+    for (const [collectionName, docId] of [
+      ["presence", "user-1"],
+      ["mod_log", "entry-1"],
+      ["policies", "settings"],
+      ["slots", "slot-1"],
+      ["photos", "photo-1"],
+      ["gift_events", "gift-1"],
+    ]) {
+      await assertFails(getDoc(
+        doc(anonDb, "rooms", "room-private-data", collectionName, docId),
+      ));
+    }
+    await assertFails(getDocs(
+      collection(anonDb, "rooms", "room-private-data", "presence"),
+    ));
+    await assertFails(getDocs(
+      collection(anonDb, "rooms", "room-private-data", "mod_log"),
+    ));
+
+    const participantDb = testEnv.authenticatedContext("user-1").firestore();
+    const outsiderDb = testEnv.authenticatedContext("outsider-1").firestore();
+    const giftRef = doc(
+      participantDb,
+      "rooms",
+      "room-private-data",
+      "gift_events",
+      "gift-1",
+    );
+    await assertSucceeds(getDoc(giftRef));
+    await assertFails(getDoc(doc(
+      outsiderDb,
+      "rooms",
+      "room-private-data",
+      "gift_events",
+      "gift-1",
+    )));
+    await assertFails(setDoc(
+      doc(
+        participantDb,
+        "rooms",
+        "room-private-data",
+        "gift_events",
+        "gift-forged",
+      ),
+      {senderId: "user-1", receiverId: "user-2", coinValue: 100},
+    ));
+    await assertFails(updateDoc(giftRef, {coinValue: 1000}));
+    await assertFails(deleteDoc(giftRef));
+  });
+
+  it("keeps privilege, wallet, admin, and transaction state server-authoritative", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "wallets", "user-1"), {
+        coinBalance: 100,
+        cashBalance: 10,
+      });
+      await setDoc(doc(db, "users", "user-1", "wallet", "primary"), {
+        coinBalance: 100,
+      });
+      await setDoc(doc(db, "transactions", "tx-locked"), {
+        participants: ["user-1", "user-2"],
+        senderId: "user-1",
+        receiverId: "user-2",
+        amount: 10,
+        status: "succeeded",
+      });
+      await setDoc(doc(db, "roles", "admins", "members", "user-1"), {
+        grantedAt: Timestamp.now(),
+      });
+    });
+
+    const restrictedFields = [
+      "admin",
+      "isAdmin",
+      "role",
+      "roles",
+      "coins",
+      "coinBalance",
+      "cashBalance",
+      "wallet",
+    ];
+    for (const field of restrictedFields) {
+      const userId = `new-${field.toLowerCase()}`;
+      const db = testEnv.authenticatedContext(userId).firestore();
+      await assertFails(setDoc(doc(db, "users", userId), {
+        uid: userId,
+        username: userId,
+        createdAt: serverTimestamp(),
+        [field]: field === "roles" ? ["admin"] : true,
+      }));
+    }
+
+    const ownerDb = testEnv.authenticatedContext("user-1").firestore();
+    const otherDb = testEnv.authenticatedContext("user-3").firestore();
+    for (const field of restrictedFields) {
+      await assertFails(updateDoc(doc(ownerDb, "users", "user-1"), {
+        [field]: field === "roles" ? ["admin"] : true,
+      }));
+    }
+
+    await assertSucceeds(getDoc(doc(ownerDb, "wallets", "user-1")));
+    await assertFails(getDoc(doc(otherDb, "wallets", "user-1")));
+    await assertFails(updateDoc(doc(ownerDb, "wallets", "user-1"), {
+      coinBalance: 1000,
+    }));
+    await assertFails(deleteDoc(doc(ownerDb, "wallets", "user-1")));
+    await assertFails(setDoc(doc(ownerDb, "wallets", "forged"), {
+      coinBalance: 1000,
+    }));
+    await assertSucceeds(getDoc(
+      doc(ownerDb, "users", "user-1", "wallet", "primary"),
+    ));
+    await assertFails(getDoc(
+      doc(otherDb, "users", "user-1", "wallet", "primary"),
+    ));
+    await assertFails(updateDoc(
+      doc(ownerDb, "users", "user-1", "wallet", "primary"),
+      {coinBalance: 1000},
+    ));
+    await assertFails(deleteDoc(
+      doc(ownerDb, "users", "user-1", "wallet", "primary"),
+    ));
+
+    for (const userId of ["user-1", "user-2", "user-3"]) {
+      const db = testEnv.authenticatedContext(userId).firestore();
+      await assertFails(updateDoc(doc(db, "transactions", "tx-locked"), {
+        amount: 1000,
+      }));
+      await assertFails(deleteDoc(doc(db, "transactions", "tx-locked")));
+    }
+
+    await assertFails(setDoc(
+      doc(ownerDb, "roles", "admins", "members", "attacker"),
+      {
+        grantedAt: serverTimestamp(),
+      },
+    ));
+    await assertFails(updateDoc(
+      doc(ownerDb, "roles", "admins", "members", "user-1"),
+      {
+        grantedAt: serverTimestamp(),
+      },
+    ));
+    await assertFails(deleteDoc(
+      doc(ownerDb, "roles", "admins", "members", "user-1"),
+    ));
   });
 });

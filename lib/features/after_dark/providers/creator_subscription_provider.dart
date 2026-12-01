@@ -5,5 +5,15 @@ import '../../../services/payment_api.dart';
 
 final creatorSubscriptionServiceProvider =
     Provider<CreatorSubscriptionService>((ref) {
-      return ref.watch(paymentApiProvider);
-    });
+  return ref.watch(paymentApiProvider);
+});
+
+final creatorSubscriptionOverviewProvider =
+    FutureProvider.family<CreatorSubscriptionOverview, String>((
+  ref,
+  creatorId,
+) {
+  return ref
+      .watch(creatorSubscriptionServiceProvider)
+      .getCreatorSubscriptionOverview(creatorId);
+});

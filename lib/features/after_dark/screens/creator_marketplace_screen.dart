@@ -211,7 +211,7 @@ class _CreatorCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '\$${(creator.offer.monthlyPriceCents / 100).toStringAsFixed(2)}/month - ${creator.subscriberCount} subscribers',
+                      'From \$${(creator.offer.monthlyPriceCents / 100).toStringAsFixed(2)}/month - ${creator.subscriberCount} subscribers',
                       style: const TextStyle(
                         color: EmberDark.onSurfaceVariant,
                         fontSize: 12,

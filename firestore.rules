@@ -41,14 +41,16 @@ service cloud.firestore {
 
     // Server-trusted admin authority:
     // 1) custom claim: request.auth.token.admin == true
-    // 2) roles/admins/<uid> doc maintained server-side only
+    // 2) roles/admins/members/<uid> doc maintained server-side only
     function isAdminClaim() {
       return signedIn() && request.auth.token.admin == true;
     }
 
     function isAdminRoleDoc() {
       return signedIn() &&
-        exists(/databases/$(database)/documents/roles/admins/$(uid()));
+        exists(
+          /databases/$(database)/documents/roles/admins/members/$(uid())
+        );
     }
 
     function isAdmin() {
@@ -540,6 +542,135 @@ service cloud.firestore {
         );
     }
 
+    function validRoomPopulation(roomData) {
+      return roomData.audienceUserIds is list
+        && roomData.stageUserIds is list
+        && roomData.memberCount is int
+        && roomData.memberCount >= 0
+        && roomData.audienceUserIds.size()
+          == roomData.audienceUserIds.toSet().size()
+        && roomData.stageUserIds.size()
+          == roomData.stageUserIds.toSet().size()
+        && roomData.audienceUserIds.toSet()
+          .intersection(roomData.stageUserIds.toSet()).size() == 0
+        && roomData.memberCount
+          == roomData.audienceUserIds.size() + roomData.stageUserIds.size();
+    }
+
+    function validRoomPopulationIfChanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'audienceUserIds',
+          'stageUserIds',
+          'memberCount'
+        ])
+        || validRoomPopulation(request.resource.data);
+    }
+
+    function validSelfRoomPopulationUpdate(roomId) {
+      let oldAudience = resource.data.audienceUserIds.toSet();
+      let newAudience = request.resource.data.audienceUserIds.toSet();
+      let oldStage = resource.data.stageUserIds.toSet();
+      let newStage = request.resource.data.stageUserIds.toSet();
+      let oldAvatars = resource.data.get('participantAvatarUrlsById', {});
+      let newAvatars =
+        request.resource.data.get('participantAvatarUrlsById', {});
+      let changedFields =
+        request.resource.data.diff(resource.data).affectedKeys();
+      let legacyStageAvatars =
+        request.resource.data.get('stageUserAvatarUrls', []);
+      let legacyAudienceAvatars =
+        request.resource.data.get('audienceUserAvatarUrls', []);
+      let participantPath =
+        /databases/$(database)/documents/rooms/$(roomId)/participants/$(uid());
+
+      return changedFields.hasOnly([
+          'audienceUserIds',
+          'stageUserIds',
+          'audienceUserAvatarUrls',
+          'stageUserAvatarUrls',
+          'participantAvatarUrlsById',
+          'memberCount',
+          'updatedAt'
+        ])
+        && validRoomPopulation(request.resource.data)
+        && (
+          !changedFields.hasAny([
+            'audienceUserAvatarUrls',
+            'stageUserAvatarUrls'
+          ])
+          || (
+            legacyStageAvatars is list
+            && legacyStageAvatars.size() == 0
+            && legacyAudienceAvatars is list
+            && legacyAudienceAvatars.size() == 0
+          )
+        )
+        && oldAvatars is map
+        && newAvatars is map
+        && newAvatars.diff(oldAvatars).affectedKeys().hasOnly([uid()])
+        && newAudience.difference(oldAudience).hasOnly([uid()])
+        && oldAudience.difference(newAudience).hasOnly([uid()])
+        && newStage.difference(oldStage).size() == 0
+        && oldStage.difference(newStage).hasOnly([uid()])
+        && (exists(participantPath) || existsAfter(participantPath));
+    }
+
+    function validParticipantCreate(roomId, participantId) {
+      return participantId == uid()
+        && request.resource.data.keys().hasOnly([
+          'userId',
+          'role',
+          'isMuted',
+          'isBanned',
+          'micOn',
+          'cameraOn',
+          'camOn',
+          'userStatus',
+          'displayName',
+          'photoUrl',
+          'joinedAt',
+          'lastActiveAt',
+          'updatedAt'
+        ])
+        && request.resource.data.userId == uid()
+        && (
+          request.resource.data.role == 'audience'
+          || (
+            request.resource.data.role == 'host'
+            && roomDoc(roomId).data.hostId == uid()
+          )
+        )
+        && (
+          !('isMuted' in request.resource.data)
+          || request.resource.data.isMuted == false
+        )
+        && (
+          !('isBanned' in request.resource.data)
+          || request.resource.data.isBanned == false
+        );
+    }
+
+    function validMemberCreate(roomId, memberId) {
+      return memberId == uid()
+        && request.resource.data.keys().hasOnly([
+          'userId',
+          'role',
+          'joinedAt',
+          'lastActiveAt',
+          'displayName',
+          'photoUrl',
+          'updatedAt'
+        ])
+        && request.resource.data.userId == uid()
+        && (
+          request.resource.data.role == 'member'
+          || (
+            request.resource.data.role == 'owner'
+            && roomDoc(roomId).data.hostId == uid()
+          )
+        );
+    }
+
     function validRoomCreate() {
       return request.resource.data.keys().hasOnly([
           'name',
@@ -565,6 +696,7 @@ service cloud.firestore {
           'stageUserAvatarUrls',
           'audienceUserIds',
           'audienceUserAvatarUrls',
+          'participantAvatarUrlsById',
           'memberCount',
           'category',
           'tags',
@@ -615,10 +747,7 @@ service cloud.firestore {
           )
         )
         && (!request.resource.data.isAdult || isAdultVerified(uid()))
-        && request.resource.data.memberCount is int
-        && request.resource.data.memberCount >= 0
-        && request.resource.data.audienceUserIds is list
-        && request.resource.data.stageUserIds is list
+        && validRoomPopulation(request.resource.data)
         && (request.resource.data.audienceUserIds.hasAny([uid()])
           || request.resource.data.category == 'speed_dating');
       // NOTE: Server timestamps (createdAt/updatedAt) are set after rule evaluation
@@ -648,12 +777,19 @@ service cloud.firestore {
           'bannedUsers',
           'endedAt',
           'spotlightUserId',
+          'audienceUserIds',
+          'audienceUserAvatarUrls',
+          'stageUserIds',
+          'stageUserAvatarUrls',
+          'participantAvatarUrlsById',
+          'memberCount',
           'isDirectCall',
           'calleeId',
           'ownerName'
         ])
         && request.resource.data.hostId == resource.data.hostId
-        && request.resource.data.isAdult == resource.data.isAdult;
+        && request.resource.data.isAdult == resource.data.isAdult
+        && validRoomPopulationIfChanged();
     }
 
     function validOwnerAdminRoomUpdate() {
@@ -690,25 +826,8 @@ service cloud.firestore {
           (canManageRoom(resource.data) && validOwnerAdminRoomUpdate())
           ||
           (
-            // Any signed-in user can add/remove themselves from audience/stage during join/leave.
-            // Only the participant-list fields may change here, so this path cannot
-            // modify admins, moderation lists, lock/slow-mode, or other room settings.
-            signedIn()
-            && request.resource.data.hostId == resource.data.hostId
-            && request.resource.data.ownerId == resource.data.ownerId
-            && request.resource.data.name == resource.data.name
-            && request.resource.data.isLive == resource.data.isLive
-            && request.resource.data.isAdult == resource.data.isAdult
-            && canJoinRoom(resource.data)
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'audienceUserIds',
-              'audienceUserAvatarUrls',
-              'stageUserIds',
-              'stageUserAvatarUrls',
-              'memberCount',
-              'spotlightUserId',
-              'updatedAt'
-            ])
+            canJoinRoom(resource.data)
+            && validSelfRoomPopulationUpdate(roomId)
           )
         );
 
@@ -721,13 +840,10 @@ service cloud.firestore {
         // Only signed-in users can view who is in the room
         allow read: if signedIn() && exists(/databases/$(database)/documents/rooms/$(roomId));
 
-        // Allow user to create their own participant document when joining
-        // RELAXED: Remove strict field validation to debug join issues
         allow create: if signedIn()
-          && participantId == uid()
-          && request.resource.data.userId == uid()
           && exists(/databases/$(database)/documents/rooms/$(roomId))
-          && canJoinRoom(get(/databases/$(database)/documents/rooms/$(roomId)).data);
+          && canJoinRoom(roomDoc(roomId).data)
+          && validParticipantCreate(roomId, participantId);
 
 
         allow update: if signedIn()
@@ -739,7 +855,6 @@ service cloud.firestore {
             'userId',
             'role',
             'micOn',
-            'isMuted',
             'cameraOn',
             'camOn',
             'userStatus',
@@ -750,6 +865,32 @@ service cloud.firestore {
             'updatedAt'
           ]);
 
+        // A participant may only clear a host mute through an explicit
+        // microphone action; participants can never mute themselves here.
+        allow update: if signedIn()
+          && participantId == uid()
+          && resource.data.isMuted == true
+          && request.resource.data.isMuted == false
+          && !('mutedBy' in request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'isMuted',
+            'mutedBy',
+            'updatedAt'
+          ]);
+
+        // Only the room host may force a participant's microphone off.
+        allow update: if signedIn()
+          && exists(/databases/$(database)/documents/rooms/$(roomId))
+          && roomDoc(roomId).data.hostId == uid()
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.isMuted == true
+          && request.resource.data.mutedBy == uid()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'isMuted',
+            'mutedBy',
+            'updatedAt'
+          ]);
+
         allow update: if signedIn()
           && exists(/databases/$(database)/documents/rooms/$(roomId))
           && (roomDoc(roomId).data.hostId == uid() || isAdmin())
@@ -757,7 +898,6 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'role',
             'micOn',
-            'isMuted',
             'cameraOn',
             'camOn',
             'isBanned',
@@ -774,11 +914,20 @@ service cloud.firestore {
 
       match /members/{memberId} {
         allow read: if signedIn() && exists(/databases/$(database)/documents/rooms/$(roomId));
-        // RELAXED: Simplified rules to debug join issues
-        allow create, update: if signedIn()
-          && memberId == uid()
+        allow create: if signedIn()
           && exists(/databases/$(database)/documents/rooms/$(roomId))
-          && canJoinRoom(get(/databases/$(database)/documents/rooms/$(roomId)).data);
+          && canJoinRoom(roomDoc(roomId).data)
+          && validMemberCreate(roomId, memberId);
+        allow update: if signedIn()
+          && memberId == uid()
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'lastActiveAt',
+            'displayName',
+            'photoUrl',
+            'updatedAt'
+          ]);
         allow delete: if signedIn() && (memberId == uid() || isAdmin());
       }
 
@@ -813,7 +962,12 @@ service cloud.firestore {
 
       // Gift events: readable by any room participant, writable only by Cloud Function
       match /gift_events/{eventId} {
-        allow read: if signedIn() && exists(/databases/$(database)/documents/rooms/$(roomId));
+        allow read: if signedIn()
+          && (
+            isRoomParticipant(roomId, uid())
+            || roomDoc(roomId).data.hostId == uid()
+            || isAdmin()
+          );
         allow write: if false; // Cloud Function only
       }
 
@@ -913,8 +1067,7 @@ service cloud.firestore {
       }
 
       match /presence/{userId} {
-        // Guests can see who is in the room if the room is public.
-        allow read: if canReadRoomById(roomId);
+        allow read: if signedIn() && canReadRoomById(roomId);
         // Writing to room presence requires being a signed-in participant.
         allow create, update, delete: if false;
       }
@@ -996,7 +1149,7 @@ service cloud.firestore {
       }
 
       match /mod_log/{entryId} {
-        allow read: if canReadRoomById(roomId);
+        allow read: if signedIn() && canReadRoomById(roomId);
         allow create: if signedIn()
           && (roomDoc(roomId).data.hostId == uid() || isAdmin());
         allow update, delete: if false;
@@ -1121,14 +1274,14 @@ service cloud.firestore {
       }
 
       match /policies/{docId} {
-        allow read: if canReadRoomById(roomId);
+        allow read: if signedIn() && canReadRoomById(roomId);
         allow create, update: if signedIn()
           && (roomDoc(roomId).data.hostId == uid() || isAdmin());
         allow delete: if false;
       }
 
       match /slots/{slotId} {
-        allow read: if canReadRoomById(roomId);
+        allow read: if signedIn() && canReadRoomById(roomId);
         allow create, update: if signedIn()
           && canReadRoomById(roomId)
           && request.resource.data.userId == uid();
@@ -1138,7 +1291,7 @@ service cloud.firestore {
 
       // Room photos: manage room gallery (owner/admin only)
       match /photos/{photoId} {
-        allow read: if canReadRoomById(roomId);
+        allow read: if signedIn() && canReadRoomById(roomId);
         allow create: if signedIn()
           && canReadRoomById(roomId)
           && canManageRoom(roomDoc(roomId).data)
@@ -1751,7 +1904,7 @@ service cloud.firestore {
     // Server-trusted admin role docs (immutable from clients)
     // ---------------------------------------------------------------------
 
-    match /roles/admins/{adminUid} {
+    match /roles/admins/members/{adminUid} {
       allow read: if isAdmin() || isSelf(adminUid);
       allow create, update, delete: if false;
     }

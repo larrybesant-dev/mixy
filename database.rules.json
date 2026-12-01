@@ -10,6 +10,34 @@
           }
         }
       }
+    },
+    "camera_viewers": {
+      "$roomId": {
+        "$streamOwnerId": {
+          ".read": "auth != null && auth.uid === $streamOwnerId",
+          "$viewerId": {
+            "$sessionId": {
+              ".write": "auth != null && auth.uid === $viewerId && (!newData.exists() || ($viewerId !== $streamOwnerId && root.child('status').child($viewerId).child('sessions').child($sessionId).child('online').val() === true && root.child('status').child($viewerId).child('sessions').child($sessionId).child('in_room').val() === $roomId))",
+              ".validate": "newData.hasChildren(['viewer_id', 'stream_owner_id', 'stream_id', 'started_at'])",
+              "viewer_id": {
+                ".validate": "newData.val() === $viewerId"
+              },
+              "stream_owner_id": {
+                ".validate": "newData.val() === $streamOwnerId"
+              },
+              "stream_id": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128"
+              },
+              "started_at": {
+                ".validate": "newData.isNumber() && newData.val() <= now + 10000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        }
+      }
     }
   }
 }
