@@ -13,7 +13,8 @@ function Test-IsAdmin {
   }
 
   if ($IsLinux -or $IsMacOS) {
-    $idCommand = Get-Command id -CommandType Application -ErrorAction Stop
+    $idCommand = Get-Command id -CommandType Application -ErrorAction Stop |
+      Select-Object -First 1
     $userId = & $idCommand.Source -u
     if ($LASTEXITCODE -ne 0) {
       throw "Unable to determine Unix user ID (exit=$LASTEXITCODE)."
