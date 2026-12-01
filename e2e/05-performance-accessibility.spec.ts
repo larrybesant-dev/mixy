@@ -206,7 +206,9 @@ test.describe('MixVy Performance & Accessibility', () => {
       await waitForAppReady(page);
       await enableFlutterAccessibility(page);
 
-      const focusTarget = page.locator('input, textarea, [role="textbox"]').first();
+      const focusTarget = page.getByRole('textbox', {
+        name: 'Email address',
+      });
       await expect(focusTarget).toBeVisible();
       await focusTarget.focus();
       await expect(focusTarget).toBeFocused();
@@ -237,7 +239,7 @@ test.describe('MixVy Performance & Accessibility', () => {
       await waitForAppReady(page);
       await enableFlutterAccessibility(page);
 
-      const textboxes = page.locator('input, textarea, [role="textbox"]');
+      const textboxes = page.getByRole('textbox');
       await expect(textboxes.nth(1)).toBeVisible({ timeout: 10000 });
       expect(await textboxes.count()).toBeGreaterThanOrEqual(2);
       for (const textbox of [textboxes.first(), textboxes.nth(1)]) {
