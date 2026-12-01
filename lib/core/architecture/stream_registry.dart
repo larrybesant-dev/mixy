@@ -45,6 +45,7 @@
 // | Friendships      | incomingFriendRequestsProvider (derived)  | autoDispose    | 🟢 0   | features/friends/providers/friends_providers.dart    |
 // | Friendships      | pendingOutgoingFriend... (derived)        | autoDispose    | 🟢 0   | features/friends/providers/friends_providers.dart    |
 // | Room doc         | roomDocStreamProvider                     | autoDispose    | 🟢 1   | features/room/providers/participant_providers.dart   |
+// | Room followers   | roomFollowerIdsStreamProvider             | autoDispose    | 🟢 1   | features/room/providers/participant_providers.dart   |
 // | Room doc (typed) | feedRoomStreamProvider (derived)          | autoDispose    | 🟢 0   | features/feed/providers/host_controls_providers.dart |
 // | Participants     | participantsStreamProvider                | autoDispose    | 🟢 1   | features/room/providers/participant_providers.dart   |
 // | Cohosts          | coHostsProvider (derived)                 | autoDispose    | 🟢 0   | features/room/providers/participant_providers.dart   |
@@ -114,7 +115,10 @@ export 'package:mixvy/features/follow/providers/follow_provider.dart'
     show rawFollowGraphStreamProvider, rawFollowerIdsStreamProvider;
 
 export 'package:mixvy/features/room/providers/participant_providers.dart'
-    show roomDocStreamProvider, participantsStreamProvider;
+    show
+        roomDocStreamProvider,
+        roomFollowerIdsStreamProvider,
+        participantsStreamProvider;
 
 export 'package:mixvy/features/friends/providers/friends_providers.dart'
     show rawAllFriendshipsStreamProvider, rawAcceptedFriendshipsStreamProvider;
@@ -151,6 +155,7 @@ const Set<String> kCanonicalStreamProviderNames = {
   'rawFollowerIdsStreamProvider',
   // Room
   'roomDocStreamProvider',
+  'roomFollowerIdsStreamProvider',
   'participantsStreamProvider',
   'roomsStreamProvider',
   // Friendships

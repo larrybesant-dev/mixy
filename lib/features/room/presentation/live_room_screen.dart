@@ -3743,20 +3743,18 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              if (currentUser != null)
-                StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                  stream: ref
-                      .watch(firestoreProvider)
-                      .collection('rooms')
-                      .doc(room.id)
-                      .collection('followers')
-                      .doc(currentUser.uid)
-                      .snapshots(),
-                  builder: (context, followSnapshot) {
-                    final isFollowing = followSnapshot.data?.exists ?? false;
-                    return FilledButton.tonalIcon(
+          Consumer(
+            builder: (context, consumerRef, _) {
+              final followerIds = consumerRef
+                      .watch(roomFollowerIdsStreamProvider(room.id))
+                      .valueOrNull ??
+                  const <String>[];
+              final isFollowing = currentUser != null &&
+                  followerIds.contains(currentUser.uid);
+              return Row(
+                children: [
+                  if (currentUser != null)
+                    FilledButton.tonalIcon(
                       onPressed: _isFollowActionBusy
                           ? null
                           : () => _toggleFollowRoom(
@@ -3779,33 +3777,21 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 8),
                       ),
-                    );
-                  },
-                ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                  stream: ref
-                      .watch(firestoreProvider)
-                      .collection('rooms')
-                      .doc(room.id)
-                      .collection('followers')
-                      .limit(2000)
-                      .snapshots(),
-                  builder: (context, snapshot) {
-                    final followerCount = snapshot.data?.docs.length ?? 0;
-                    return Text(
-                      '$followerCount followers',
+                    ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '${followerIds.length} followers',
                       style: GoogleFonts.raleway(
                         fontSize: 11,
                         color: VelvetNoir.onSurfaceVariant,
                         fontWeight: FontWeight.w600,
                       ),
-                    );
-                  },
-                ),
-              ),
-            ],
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 8),
           _RoomAnnouncementMarquee(
