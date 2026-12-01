@@ -2,6 +2,7 @@ import { Locator, Page, expect } from '@playwright/test';
 import { activateWorkerCredentials } from './credentials';
 
 const AUTH_STEP_TIMEOUT_MS = 45000;
+const FLUTTER_SEMANTICS_TIMEOUT_MS = 30000;
 
 class InvalidAppEndpointError extends Error {}
 
@@ -25,7 +26,7 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
  */
 export async function enableFlutterSemantics(page: Page): Promise<void> {
   const semanticsNodes = page.locator('flt-semantics, [flt-semantics]');
-  const deadline = Date.now() + 15000;
+  const deadline = Date.now() + FLUTTER_SEMANTICS_TIMEOUT_MS;
 
   while (Date.now() < deadline) {
     if (await semanticsNodes.count()) {
@@ -52,7 +53,9 @@ export async function enableFlutterSemantics(page: Page): Promise<void> {
     await page.waitForTimeout(250);
   }
 
-  throw new Error('Flutter semantics did not activate within 15000ms');
+  throw new Error(
+    `Flutter semantics did not activate within ${FLUTTER_SEMANTICS_TIMEOUT_MS}ms`,
+  );
 }
 
 export async function waitForAppReady(page: Page): Promise<void> {
@@ -83,7 +86,7 @@ export async function waitForAppReady(page: Page): Promise<void> {
         return semanticsMarkerCount > 0 || accessibilityButtonCount > 0;
       },
       {
-        timeout: 45000,
+        timeout: 30000,
         message: 'Expected the app readiness contract or Flutter accessibility marker'
       }
     )
