@@ -411,12 +411,20 @@ class _MixVyLoginScreenState extends ConsumerState<MixVyLoginScreen>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'Welcome back',
-                  style: GoogleFonts.playfairDisplay(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w700,
-                    color: _onSurface,
+                Semantics(
+                  key: const Key('login-heading'),
+                  container: true,
+                  excludeSemantics: true,
+                  label: 'Welcome back',
+                  header: true,
+                  headingLevel: 1,
+                  child: Text(
+                    'Welcome back',
+                    style: GoogleFonts.playfairDisplay(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w700,
+                      color: _onSurface,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 6),

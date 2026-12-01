@@ -141,9 +141,12 @@ test.describe('MixVy Performance & Accessibility', () => {
     });
 
     test('should have proper heading hierarchy', async ({ page }) => {
+      await page.goto('/auth');
+      await waitForAppReady(page);
       await enableFlutterAccessibility(page);
       const headings = page.locator(
-        'h1, h2, [role="heading"], flt-semantics[role="heading"]',
+        'h1:visible, h2:visible, [role="heading"]:visible, ' +
+        'flt-semantics[role="heading"]:visible',
       );
       await expect(headings.first()).toBeVisible();
       expect(await headings.count()).toBeGreaterThan(0);
@@ -273,12 +276,13 @@ test.describe('MixVy Performance & Accessibility', () => {
     });
 
     test('should be usable with screen readers', async ({ page }) => {
-      await page.goto('/');
+      await page.goto('/auth');
       await waitForAppReady(page);
       await enableFlutterAccessibility(page);
 
       const semanticNodes = page.locator(
-        'main, nav, [role], [aria-label], flt-semantics',
+        'main:visible, nav:visible, [role]:visible, [aria-label]:visible, ' +
+        'flt-semantics:visible',
       );
       expect(await semanticNodes.count()).toBeGreaterThan(0);
       await expect(semanticNodes.first()).toBeVisible();

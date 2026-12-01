@@ -58,6 +58,12 @@ void main() {
     await tester.pump();
 
     expect(tester.takeException(), isNull);
+    final headingSemantics = tester.widget<Semantics>(
+      find.byKey(const Key('login-heading')),
+    );
+    expect(headingSemantics.properties.label, 'Welcome back');
+    expect(headingSemantics.properties.header, isTrue);
+    expect(headingSemantics.properties.headingLevel, 1);
     expect(find.text('CONTINUE WITH GOOGLE'), findsOneWidget);
     expect(find.text('SIGN UP'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
