@@ -4,6 +4,13 @@ import 'package:mixvy/models/room_policy_model.dart';
 import 'package:mixvy/services/profile_service.dart';
 import 'package:mixvy/core/providers/firebase_providers.dart';
 import 'package:mixvy/features/auth/controllers/auth_controller.dart';
+import 'profile_completion.dart';
+
+const _unchangedError = Object();
+
+final profileServiceProvider = Provider<ProfileService>(
+  (ref) => ProfileService(firestore: ref.watch(firestoreProvider)),
+);
 
 class ProfileState {
   final bool isLoading;
@@ -28,7 +35,7 @@ class ProfileState {
   });
 
   ProfileState copyWith({
-    bool? isLoading, String? error, String? userId, String? username, String? email, String? avatarUrl, 
+    bool? isLoading, Object? error = _unchangedError, String? userId, String? username, String? email, String? avatarUrl,
     String? coverPhotoUrl, List<String>? galleryUrls, String? bio, String? aboutMe, String? themeId, 
     List<String>? interests, List<String>? followers, List<String>? adultKinks, List<String>? adultPreferences, 
     List<String>? adultBoundaries, List<dynamic>? adultLookingFor, int? coinBalance, ProfilePrivacyModel? privacy, 
@@ -38,7 +45,9 @@ class ProfileState {
     String? profileMusicTitle, String? introVideoUrl, String? membershipLevel
   }) {
     return ProfileState(
-      isLoading: isLoading ?? this.isLoading, error: error ?? this.error, userId: userId ?? this.userId,
+      isLoading: isLoading ?? this.isLoading,
+      error: identical(error, _unchangedError) ? this.error : error as String?,
+      userId: userId ?? this.userId,
       username: username ?? this.username, email: email ?? this.email, avatarUrl: avatarUrl ?? this.avatarUrl,
       coverPhotoUrl: coverPhotoUrl ?? this.coverPhotoUrl, galleryUrls: galleryUrls ?? this.galleryUrls,
       bio: bio ?? this.bio, aboutMe: aboutMe ?? this.aboutMe, themeId: themeId ?? this.themeId,
@@ -66,7 +75,7 @@ class ProfileController extends Notifier<ProfileState> {
   @override
   ProfileState build() {
     // Corrected to use 'firestoreProvider' from your firebase_providers.dart
-    _profileService = ProfileService(firestore: ref.read(firestoreProvider));
+    _profileService = ref.read(profileServiceProvider);
     return const ProfileState();
   }
 
@@ -85,14 +94,20 @@ class ProfileController extends Notifier<ProfileState> {
     
     state = state.copyWith(isLoading: true, error: null);
     try {
-      // Build complete userData map from profile state
+      // Build only user fields allowed by Firestore rules for /users/{uid}.
       final userData = {
+        'uid': userId,
         'username': profile.username ?? '',
+        'displayName': profile.username ?? '',
         'email': profile.email ?? '',
+        'photoUrl': profile.avatarUrl,
         'avatarUrl': profile.avatarUrl,
         'coverPhotoUrl': profile.coverPhotoUrl,
+        'galleryUrls': profile.galleryUrls,
+        'introVideoUrl': profile.introVideoUrl,
         'bio': profile.bio,
         'aboutMe': profile.aboutMe,
+        'isPrivate': profile.privacy.isPrivate,
         'age': profile.age,
         'gender': profile.gender,
         'location': profile.location,
@@ -102,23 +117,14 @@ class ProfileController extends Notifier<ProfileState> {
         'musicTastePrompt': profile.musicTastePrompt,
         'interests': profile.interests,
         'themeId': profile.themeId,
-        'camViewPolicy': profile.camViewPolicy.toString(),
-        'galleryUrls': profile.galleryUrls,
-        'introVideoUrl': profile.introVideoUrl,
-        'membershipLevel': profile.membershipLevel,
-        'coinBalance': profile.coinBalance,
-        'adultConsentAccepted': profile.adultConsentAccepted,
-        'adultKinks': profile.adultKinks,
-        'adultPreferences': profile.adultPreferences,
-        'adultBoundaries': profile.adultBoundaries,
-        'adultLookingFor': profile.adultLookingFor,
+        'camViewPolicy': profile.camViewPolicy.name,
         'profileAccentColor': profile.profileAccentColor,
         'profileBgGradientStart': profile.profileBgGradientStart,
         'profileBgGradientEnd': profile.profileBgGradientEnd,
         'profileMusicUrl': profile.profileMusicUrl,
         'profileMusicTitle': profile.profileMusicTitle,
         // Mark profile as complete when username is set
-        'isComplete': (profile.username ?? '').trim().isNotEmpty,
+        'isComplete': ProfileCompletion.isProfileComplete(profile),
       };
       
       await _profileService.saveProfile(
@@ -148,6 +154,24 @@ class ProfileController extends Notifier<ProfileState> {
           username: userProfile.username,
           email: userProfile.email,
           avatarUrl: userProfile.avatarUrl,
+          coverPhotoUrl: userProfile.coverPhotoUrl,
+          galleryUrls: userProfile.galleryUrls,
+          introVideoUrl: userProfile.introVideoUrl,
+          aboutMe: userProfile.aboutMe,
+          interests: userProfile.interests,
+          age: userProfile.age,
+          gender: userProfile.gender,
+          location: userProfile.location,
+          relationshipStatus: userProfile.relationshipStatus,
+          vibePrompt: userProfile.vibePrompt,
+          firstDatePrompt: userProfile.firstDatePrompt,
+          musicTastePrompt: userProfile.musicTastePrompt,
+          themeId: userProfile.themeId,
+          profileAccentColor: userProfile.profileAccentColor,
+          profileBgGradientStart: userProfile.profileBgGradientStart,
+          profileBgGradientEnd: userProfile.profileBgGradientEnd,
+          profileMusicUrl: userProfile.profileMusicUrl,
+          profileMusicTitle: userProfile.profileMusicTitle,
           bio: userProfile.bio,
           isLoading: false,
         );

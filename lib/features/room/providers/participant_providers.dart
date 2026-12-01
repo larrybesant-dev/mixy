@@ -70,6 +70,27 @@ final roomDocStreamProvider = StreamProvider.autoDispose
 /// Alias for non-canonical consumers to derive room doc stream state.
 final roomDocLiveProvider = roomDocStreamProvider;
 
+final roomFollowerIdsStreamProvider = StreamProvider.autoDispose
+    .family<List<String>, String>((ref, roomId) {
+      final firestore = ref.watch(roomFirestoreProvider);
+      return traceFirestoreStream<List<String>>(
+        key: 'room_followers/$roomId',
+        query: 'rooms/$roomId/followers',
+        roomId: roomId,
+        itemCount: (value) => value.length,
+        stream: firestore
+            .collection('rooms')
+            .doc(roomId)
+            .collection('followers')
+            .limit(2000)
+            .snapshots()
+            .map(
+              (snapshot) =>
+                  snapshot.docs.map((doc) => doc.id).toList(growable: false),
+            ),
+      );
+    });
+
 final roomMemberUserIdsProvider = StreamProvider.autoDispose
     .family<List<String>, String>((ref, roomId) {
       // Guard: do not attempt to stream members until the room metadata is ready.
@@ -231,7 +252,9 @@ final currentParticipantWithCacheFallbackProvider = Provider.autoDispose
       return streamValue.valueOrNull;
     });
 
-const Duration _kParticipantFreshnessWindow = Duration(seconds: 30);
+// Must exceed heartbeat jitter + reconnect pauses to avoid ghost "No users"
+// flashes while valid participants are still active.
+const Duration _kParticipantFreshnessWindow = Duration(seconds: 90);
 
 bool _isParticipantFresh(RoomParticipantModel participant, {DateTime? now}) {
   // If the user drops connection, they should be evicted even if they are host/stage/camOn.

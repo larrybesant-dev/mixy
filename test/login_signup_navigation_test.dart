@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,17 +20,12 @@ void main() {
   });
 
   testWidgets('login screen exposes signup navigation', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
     // Force narrow viewport to use single-column layout
     await tester.binding.setSurfaceSize(const Size(400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    // Suppress overflow warnings from the glassmorphic login layout in tests
-    final originalHandler = FlutterError.onError;
-    FlutterError.onError = (details) {
-      if (details.exceptionAsString().contains('overflowed')) return;
-      originalHandler?.call(details);
-    };
-    addTearDown(() => FlutterError.onError = originalHandler);
 
     final router = GoRouter(
       initialLocation: '/login',
@@ -61,7 +57,16 @@ void main() {
     emitAuthState(null);
     await tester.pump();
 
+    expect(tester.takeException(), isNull);
+    final headingSemantics = tester.widget<Semantics>(
+      find.byKey(const Key('login-heading')),
+    );
+    expect(headingSemantics.properties.label, 'Welcome back');
+    expect(headingSemantics.properties.header, isTrue);
+    expect(headingSemantics.properties.headingLevel, 1);
+    expect(find.text('CONTINUE WITH GOOGLE'), findsOneWidget);
     expect(find.text('SIGN UP'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
     // Guest mode is not supported — ENTER AS GUEST button does not exist.
 
     await tester.tap(find.text('SIGN UP'), warnIfMissed: false);

@@ -106,7 +106,11 @@ class HostControls {
     String userId, {
     String actorId = '',
   }) async {
-    await _participantRef(roomId, userId).update({'isMuted': true});
+    await _participantRef(roomId, userId).update({
+      'isMuted': true,
+      'mutedBy': actorId,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
     _modLog(roomId, action: 'mute', actorId: actorId, targetId: userId);
   }
 
@@ -115,8 +119,9 @@ class HostControls {
     String userId, {
     String actorId = '',
   }) async {
-    await _participantRef(roomId, userId).update({'isMuted': false});
-    _modLog(roomId, action: 'unmute', actorId: actorId, targetId: userId);
+    throw StateError(
+      'Participants must consent by turning their own microphone back on.',
+    );
   }
 
   Future<void> banUser(
@@ -504,7 +509,6 @@ class HostControls {
 final hostControlsProvider = Provider<HostControls>(
   (ref) => HostControls(ref.watch(roomFirestoreProvider)),
 );
-
 
 
 

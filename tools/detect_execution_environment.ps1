@@ -6,9 +6,23 @@ param(
 $ErrorActionPreference = 'Stop'
 
 function Test-IsAdmin {
-  $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-  $principal = [Security.Principal.WindowsPrincipal]::new($identity)
-  return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  if ($PSVersionTable.PSEdition -eq 'Desktop' -or $IsWindows) {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  }
+
+  if ($IsLinux -or $IsMacOS) {
+    $idCommand = Get-Command id -CommandType Application -ErrorAction Stop |
+      Select-Object -First 1
+    $userId = & $idCommand.Source -u
+    if ($LASTEXITCODE -ne 0) {
+      throw "Unable to determine Unix user ID (exit=$LASTEXITCODE)."
+    }
+    return ([string]$userId).Trim() -eq '0'
+  }
+
+  throw 'Administrator detection is unsupported on this platform.'
 }
 
 function Get-OsClass {

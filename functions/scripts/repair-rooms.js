@@ -11,6 +11,11 @@
  *                  (Firestore rules check both; both must exist)
  *   - stageUserIds    — guaranteed non-null array
  *   - audienceUserIds — guaranteed non-null array
+ *   - memberCount     — exact unique stage + audience population
+ *   - participantAvatarUrlsById — UID-keyed avatar snapshot derived from
+ *                                  participant documents
+ *   - legacy positional avatar arrays are retained only as empty compatibility
+ *     tombstones for previously deployed clients
  *
  * rooms/{roomId}/participants/{uid}:
  *   - userId   — if missing, derive from the document ID (which equals uid)
@@ -31,6 +36,9 @@
  */
 
 const admin = require("firebase-admin");
+const {
+  normalizeRoomPopulation,
+} = require("./room-population-invariants");
 
 if (!admin.apps.length) {
   admin.initializeApp();
@@ -69,6 +77,23 @@ function coerceBool(value) {
 function toStringArray(raw) {
   if (!Array.isArray(raw)) return [];
   return [...new Set(raw.filter((v) => typeof v === "string" && v.trim().length > 0).map((v) => v.trim()))];
+}
+
+function sameStringArray(left, right) {
+  return Array.isArray(left) &&
+    left.length === right.length &&
+    left.every((value, index) => value === right[index]);
+}
+
+function sameStringMap(left, right) {
+  if (left === null || typeof left !== "object" || Array.isArray(left)) {
+    return false;
+  }
+  const leftKeys = Object.keys(left).sort();
+  const rightKeys = Object.keys(right).sort();
+  return leftKeys.length === rightKeys.length &&
+    leftKeys.every((key, index) =>
+      key === rightKeys[index] && left[key] === right[key]);
 }
 
 function resolveHostCandidate(data, participantDocs) {
@@ -127,7 +152,7 @@ function resolveHostCandidate(data, participantDocs) {
   return null;
 }
 
-async function repairRoomDoc(doc, batch) {
+async function repairRoomDoc(doc, participantDocs, batch) {
   const data = doc.data() || {};
   const updates = {};
 
@@ -145,16 +170,38 @@ async function repairRoomDoc(doc, batch) {
     updates.hostId = data.ownerId.trim();
   }
 
-  // ── stageUserIds / audienceUserIds ───────────────────────────────────────
-  if (!Array.isArray(data.stageUserIds)) {
-    updates.stageUserIds = [];
+  // ── room population + UID-keyed avatar snapshot ─────────────────────────
+  const population = normalizeRoomPopulation(data, participantDocs);
+  if (!sameStringArray(data.stageUserIds, population.stageUserIds)) {
+    updates.stageUserIds = population.stageUserIds;
   }
-  if (!Array.isArray(data.audienceUserIds)) {
-    updates.audienceUserIds = [];
+  if (!sameStringArray(data.audienceUserIds, population.audienceUserIds)) {
+    updates.audienceUserIds = population.audienceUserIds;
+  }
+  if (data.memberCount !== population.memberCount) {
+    updates.memberCount = population.memberCount;
+  }
+  if (!sameStringMap(
+    data.participantAvatarUrlsById,
+    population.participantAvatarUrlsById,
+  )) {
+    updates.participantAvatarUrlsById =
+      population.participantAvatarUrlsById;
+  }
+  if (!Array.isArray(data.stageUserAvatarUrls) ||
+      data.stageUserAvatarUrls.length > 0) {
+    updates.stageUserAvatarUrls = [];
+  }
+  if (!Array.isArray(data.audienceUserAvatarUrls) ||
+      data.audienceUserAvatarUrls.length > 0) {
+    updates.audienceUserAvatarUrls = [];
   }
 
   if (Object.keys(updates).length > 0) {
-    console.log(`  [patch:room] rooms/${doc.id}`, updates);
+    console.log(
+      `  [patch:room] rooms/${doc.id}` +
+      ` fields=${Object.keys(updates).join(",")}`,
+    );
     if (APPLY) {
       batch.update(doc.ref, updates);
     }
@@ -272,6 +319,7 @@ async function run() {
           ref: roomDoc.ref,
           data: () => roomData,
         },
+        participantsSnap.docs,
         batch,
       );
       if (roomPatched) {

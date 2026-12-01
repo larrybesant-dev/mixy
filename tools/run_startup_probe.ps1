@@ -27,7 +27,7 @@ function Invoke-NodeScript {
   }
 }
 
-$envInfoRaw = & powershell -ExecutionPolicy Bypass -File tools/detect_execution_environment.ps1 -JsonOnly
+$envInfoRaw = & ./tools/detect_execution_environment.ps1 -JsonOnly
 $envInfo = $envInfoRaw | ConvertFrom-Json
 $isCi = ([string]$envInfo.environment -eq 'ci')
 $preflightMode = if ($isCi) { 'Force' } else { 'Safe' }
@@ -37,7 +37,7 @@ if (-not $SkipPreflight) {
   Write-Info "Running preflight guard for port $Port using mode $preflightMode"
 
   $preflightContractPath = "artifacts/preflight_contract.startup_probe.$Port.json"
-  & powershell -ExecutionPolicy Bypass -File tools/port_preflight_guard.ps1 -Port $Port -Mode $preflightMode -TimeoutSeconds 45 -StabilizationSeconds 3 -OutputPath $preflightContractPath
+  & ./tools/port_preflight_guard.ps1 -Port $Port -Mode $preflightMode -TimeoutSeconds 45 -StabilizationSeconds 3 -OutputPath $preflightContractPath
   if ($LASTEXITCODE -ne 0) {
     throw "Port preflight execution failed for port $Port (exit=$LASTEXITCODE)"
   }

@@ -20,12 +20,22 @@ class UserGateway {
     return usersCollection().doc(userId);
   }
 
+  DocumentReference<Map<String, dynamic>> publicProfileRef(String userId) {
+    return _firestore.collection('profile_public').doc(userId);
+  }
+
   DocumentReference<Map<String, dynamic>> userPrivacyRef(String userId) {
     return userRef(userId).collection('privacy').doc('settings');
   }
 
   Future<DocumentSnapshot<Map<String, dynamic>>> getUser(String userId) {
     return userRef(userId).get();
+  }
+
+  Future<DocumentSnapshot<Map<String, dynamic>>> getPublicProfile(
+    String userId,
+  ) {
+    return publicProfileRef(userId).get();
   }
 
   Future<DocumentSnapshot<Map<String, dynamic>>> getUserPrivacySettings(
@@ -42,7 +52,7 @@ class UserGateway {
         .limit(limit)
         .get(const GetOptions(source: Source.server));
   }
-  
+
   Future<QuerySnapshot<Map<String, dynamic>>> getNewMembers({
     int limit = 12,
   }) {
@@ -51,7 +61,7 @@ class UserGateway {
         .limit(limit)
         .get();
   }
-  
+
   Future<QuerySnapshot<Map<String, dynamic>>> getTrendingUsers({
     int limit = 10,
   }) {

@@ -9,8 +9,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../../core/firestore/firestore_debug_tracing.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../../../core/telemetry/app_telemetry.dart';
+import '../../../core/telemetry/launch_monitoring.dart';
 import '../../../presentation/screens/google_sign_in_helper.dart';
 import '../../../presentation/screens/apple_sign_in_helper.dart';
+import '../../../services/auth_persistence_service.dart';
 import '../../../services/push_messaging_service.dart';
 import '../../../services/schema_mutation_service.dart';
 import '../../../observability/system_event_bus.dart';
@@ -99,10 +101,11 @@ class AuthController extends Notifier<AuthState> {
     }
     final previous = state;
     state = nextState;
-    
+
     // Log phase changes for debugging bootstrap issues
     if (kDebugMode) {
-      print('[AuthController] Phase transition: ${previous.phase.name} -> ${nextState.phase.name} (source: $source)');
+      print(
+          '[AuthController] Phase transition: ${previous.phase.name} -> ${nextState.phase.name} (source: $source)');
     }
 
     if (previous.phase != nextState.phase) {
@@ -170,19 +173,23 @@ class AuthController extends Notifier<AuthState> {
     );
     try {
       await _googleSignInHelper.signInWithGoogle();
+      final signedInUser = _auth.currentUser;
+      if (signedInUser != null) {
+        await _ensureUserDocument(signedInUser);
+      }
       _setAuthState(
         state.copyWith(
           isLoading: false,
           hasResolvedSession: true,
-          uid: _auth.currentUser?.uid,
-          phase: _auth.currentUser?.uid == null
+          uid: signedInUser?.uid,
+          phase: signedInUser?.uid == null
               ? AuthBootstrapPhase.unauthenticatedStable
               : AuthBootstrapPhase.authenticatedStable,
         ),
         source: 'google_sign_in_success',
       );
       AppTelemetry.updateAuthState(
-        userId: _auth.currentUser?.uid,
+        userId: signedInUser?.uid,
         isLoading: false,
         error: null,
       );
@@ -233,11 +240,11 @@ class AuthController extends Notifier<AuthState> {
     GoogleSignInHelper? googleSignInHelper,
     AppleSignInHelper? appleSignInHelper,
     SchemaMutationService? schemaMutationService,
-  }) : _firestore = firestore,
-       _unregisterToken = unregisterToken,
-       _googleSignInHelper = googleSignInHelper ?? getGoogleSignInHelper(),
-       _appleSignInHelper = appleSignInHelper ?? getAppleSignInHelper(),
-       _schemaMutationService = schemaMutationService;
+  })  : _firestore = firestore,
+        _unregisterToken = unregisterToken,
+        _googleSignInHelper = googleSignInHelper ?? getGoogleSignInHelper(),
+        _appleSignInHelper = appleSignInHelper ?? getAppleSignInHelper(),
+        _schemaMutationService = schemaMutationService;
 
   /// Get FirebaseAuth from Riverpod provider (not singleton)
   FirebaseAuth get _auth => ref.read(firebaseAuthProvider);
@@ -397,18 +404,7 @@ class AuthController extends Notifier<AuthState> {
       return;
     }
 
-    try {
-      await _auth.setPersistence(Persistence.LOCAL);
-    } on FirebaseAuthException catch (e, st) {
-      _logAuthException(e, st, context: 'set-persistence');
-    } catch (e, st) {
-      developer.log(
-        'Failed to configure web auth persistence',
-        name: 'AuthController',
-        error: e,
-        stackTrace: st,
-      );
-    }
+    await FirebaseAuthPersistenceService(_auth).configure();
   }
 
   Future<void> _repairInvalidCachedSession() async {
@@ -525,28 +521,7 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
-  Future<void> signup(String email, String password, String username) async {
-    final normalizedUsername = username.trim();
-    if (normalizedUsername.isEmpty) {
-      _setAuthState(
-        state.copyWith(
-          isLoading: false,
-          hasResolvedSession: true,
-          error: 'A username is required.',
-          phase: state.uid == null
-              ? AuthBootstrapPhase.unauthenticatedStable
-              : AuthBootstrapPhase.authenticatedStable,
-        ),
-        source: 'signup_validation_failed',
-      );
-      AppTelemetry.updateAuthState(
-        userId: state.uid,
-        isLoading: false,
-        error: 'A username is required.',
-      );
-      return;
-    }
-
+  Future<void> signup(String email, String password) async {
     _setAuthState(
       state.copyWith(
         isLoading: true,
@@ -573,10 +548,7 @@ class AuthController extends Notifier<AuthState> {
       );
       final createdUser = cred.user;
       if (createdUser != null) {
-        await _ensureUserDocument(
-          createdUser,
-          preferredUsername: normalizedUsername,
-        );
+        await _ensureUserDocument(createdUser);
       }
       _setAuthState(
         state.copyWith(
@@ -731,6 +703,8 @@ class AuthController extends Notifier<AuthState> {
         return 'Too many login attempts. Try again later';
       case 'account-exists-with-different-credential':
         return 'Account exists with another sign-in method. Try a different provider.';
+      case 'operation-not-supported-in-this-environment':
+        return 'OAuth sign-in is not available in embedded browser previews. Open MixVy in a standard browser window and try again.';
       case 'popup-blocked':
       case 'popup-closed-by-user':
       case 'web-context-cancelled':
@@ -972,6 +946,16 @@ class AuthController extends Notifier<AuthState> {
     StackTrace stackTrace, {
     required String context,
   }) {
+    if (context == 'login') {
+      LaunchMonitoring.record(
+        action: LaunchMonitoring.authFailure,
+        message: 'Interactive authentication failed.',
+        userId: _auth.currentUser?.uid ?? state.uid,
+        result: e.code,
+        error: e,
+        stackTrace: stackTrace,
+      );
+    }
     AppTelemetry.logAction(
       level: 'error',
       domain: 'auth',
@@ -990,7 +974,3 @@ class AuthController extends Notifier<AuthState> {
     );
   }
 }
-
-
-
-

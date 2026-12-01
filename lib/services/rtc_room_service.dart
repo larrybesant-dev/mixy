@@ -41,12 +41,15 @@ abstract class RtcRoomService {
   // ──────────────────────────────────────────────────────────────────────────
 
   List<int> get remoteUids;
+  List<int> get remoteVideoUids => remoteUids;
   bool get localSpeaking;
   bool get canRenderLocalView;
   bool get isBroadcaster;
   bool get isJoinedChannel;
   bool get isLocalVideoCapturing;
   bool get isLocalAudioMuted;
+  bool get supportsCameraSwitch => false;
+  bool get supportsSystemAudioSharing => false;
 
   /// Current connection state (idle, connecting, connected, degraded, reconnecting, failed).
   /// Updated by the service's internal recovery handler.
@@ -99,6 +102,10 @@ abstract class RtcRoomService {
 
   Future<void> enableVideo(bool enabled, {bool publishMicrophoneTrack = true});
 
+  Future<void> switchCamera() async {
+    throw UnsupportedError('Camera switching is not supported');
+  }
+
   Future<void> mute(bool muted);
 
   Future<void> setBroadcaster(bool enabled);
@@ -125,8 +132,9 @@ abstract class RtcRoomService {
   Future<void> abortReconnection();
 
   /// Share PC/system audio (Chrome: pick a tab/screen + "Share system audio").
-  /// Default no-op for Agora; only implemented on web via [WebRtcRoomService].
-  Future<void> shareSystemAudio(bool enabled) async {}
+  Future<void> shareSystemAudio(bool enabled) async {
+    throw UnsupportedError('System audio sharing is not supported');
+  }
 
   Future<void> holdLocalAudio() async {
     await publishLocalAudioStream(false);
@@ -180,6 +188,11 @@ abstract class RtcRoomService {
   /// Default no-op — implementations that support it override this.
   Future<void> setSpeakerVolume(double volume) async {}
 
+  /// Set the outgoing shared tab/system audio gain.
+  ///
+  /// [volume] is in the range [0.0, 2.0] where 1.0 is the default (100%).
+  Future<void> setSharedAudioVolume(double volume) async {}
+
   /// Suggests the encoding quality for the local outgoing stream.
   /// Used in Mesh to save bandwidth when the user is not the active speaker.
   Future<void> setEncodingQuality(bool highQuality) async {}
@@ -188,6 +201,3 @@ abstract class RtcRoomService {
 
   Future<void> ensureDeviceAccess({required bool video, required bool audio});
 }
-
-
-

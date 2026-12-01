@@ -35,8 +35,8 @@ final roomServiceProvider = Provider<RoomService>((ref) {
 /// Routed through [RoomService] per the FSL-007 stream architecture rule.
 final hostLiveStatusProvider =
     StreamProvider.autoDispose.family<RoomModel?, String>((ref, hostId) {
-      return ref.watch(roomServiceProvider).watchHostLiveStatus(hostId);
-    });
+  return ref.watch(roomServiceProvider).watchHostLiveStatus(hostId);
+});
 
 class RoomService {
   static const Duration _liveRoomRemovalGraceWindow = Duration(seconds: 2);
@@ -45,16 +45,17 @@ class RoomService {
   static const Duration _discoverablePromotionBuffer = Duration(minutes: 2);
   static const Duration _warmDemotionBuffer = Duration(minutes: 3);
   static const Duration _warmPromotionBuffer = Duration(minutes: 4);
+  static const Duration _liveParticipantFreshWindow = Duration(seconds: 90);
 
   RoomService({
     FirebaseFirestore? firestore,
     bool Function()? isLiveRoomsEnabled,
     RoomVisibilityWindows Function()? visibilityWindowsResolver,
     StreamLifecycleManager? lifecycleManager,
-  }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _isLiveRoomsEnabled = isLiveRoomsEnabled,
-       _visibilityWindowsResolver = visibilityWindowsResolver,
-       _streamLifecycleManager = lifecycleManager ?? StreamLifecycleManager();
+  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+        _isLiveRoomsEnabled = isLiveRoomsEnabled,
+        _visibilityWindowsResolver = visibilityWindowsResolver,
+        _streamLifecycleManager = lifecycleManager ?? StreamLifecycleManager();
 
   final FirebaseFirestore _firestore;
   final bool Function()? _isLiveRoomsEnabled;
@@ -76,7 +77,8 @@ class RoomService {
     required int limit,
     String? category,
   }) {
-    Query<Map<String, dynamic>> query = _roomsCollection.where('isLive', isEqualTo: true);
+    Query<Map<String, dynamic>> query =
+        _roomsCollection.where('isLive', isEqualTo: true);
     final normalizedCategory = category?.trim();
     if (normalizedCategory != null && normalizedCategory.isNotEmpty) {
       query = query.where('category', isEqualTo: normalizedCategory);
@@ -129,10 +131,7 @@ class RoomService {
 */
 
   int _effectiveRoomMemberCount(RoomModel room) {
-    return math.max(
-      room.memberCount,
-      room.stageUserIds.length + room.audienceUserIds.length,
-    );
+    return room.stageUserIds.length + room.audienceUserIds.length;
   }
 
   RoomModel _normalizeLiveRoomSnapshot(RoomModel room) {
@@ -140,30 +139,16 @@ class RoomService {
   }
 
   RoomModel _mergeStableLiveRoom(RoomModel previous, RoomModel incoming) {
-    final normalizedIncoming = _normalizeLiveRoomSnapshot(incoming);
-    final incomingLooksCollapsed =
-        normalizedIncoming.memberCount == 0 &&
-        normalizedIncoming.stageUserIds.isEmpty &&
-        normalizedIncoming.audienceUserIds.isEmpty &&
-        _effectiveRoomMemberCount(previous) > 0;
-
-    if (!incomingLooksCollapsed) {
-      return normalizedIncoming;
-    }
-
-    return normalizedIncoming.copyWith(
-      stageUserIds: previous.stageUserIds,
-      audienceUserIds: previous.audienceUserIds,
-      memberCount: _effectiveRoomMemberCount(previous),
-    );
+    return _normalizeLiveRoomSnapshot(incoming);
   }
 
   List<RoomModel> _sortedBufferedLiveRooms(
     Map<String, _StableLiveRoomBufferEntry> bufferedRooms,
   ) {
-    final rooms =
-        bufferedRooms.values.map((entry) => entry.room).toList(growable: false)
-          ..sort(_compareStableLiveRooms);
+    final rooms = bufferedRooms.values
+        .map((entry) => entry.room)
+        .toList(growable: false)
+      ..sort(_compareStableLiveRooms);
     return rooms;
   }
 
@@ -391,11 +376,11 @@ class RoomService {
       limit: limit,
       category: category,
     ).snapshots().asyncMap(
-      (snapshot) => _classifyLiveRooms(
-        snapshot.docs,
-        includeAdultRooms: includeAdultRooms,
-      ),
-    );
+          (snapshot) => _classifyLiveRooms(
+            snapshot.docs,
+            includeAdultRooms: includeAdultRooms,
+          ),
+        );
   }
 
   Stream<RoomWithVisibility?> watchPendingDirectCallForCallee({
@@ -639,20 +624,17 @@ class RoomService {
       now: now,
       cutoff: cutoff,
     ).snapshots().map((snap) {
-      final rooms =
-          snap.docs
-              .map((doc) => RoomModel.fromJson(doc.data(), doc.id))
-              .where((room) => includeAdultRooms || !room.isAdult)
-              .toList(growable: false)
-            ..sort((a, b) {
-              final scheduledA =
-                  a.scheduledAt?.toDate() ??
-                  DateTime.fromMillisecondsSinceEpoch(0);
-              final scheduledB =
-                  b.scheduledAt?.toDate() ??
-                  DateTime.fromMillisecondsSinceEpoch(0);
-              return scheduledA.compareTo(scheduledB);
-            });
+      final rooms = snap.docs
+          .map((doc) => RoomModel.fromJson(doc.data(), doc.id))
+          .where((room) => includeAdultRooms || !room.isAdult)
+          .toList(growable: false)
+        ..sort((a, b) {
+          final scheduledA =
+              a.scheduledAt?.toDate() ?? DateTime.fromMillisecondsSinceEpoch(0);
+          final scheduledB =
+              b.scheduledAt?.toDate() ?? DateTime.fromMillisecondsSinceEpoch(0);
+          return scheduledA.compareTo(scheduledB);
+        });
       return rooms;
     });
   }
@@ -678,20 +660,17 @@ class RoomService {
       const GetOptions(source: Source.server),
     );
 
-    final rooms =
-        snapshot.docs
-            .map((doc) => RoomModel.fromJson(doc.data(), doc.id))
-            .where((room) => includeAdultRooms || !room.isAdult)
-            .toList(growable: false)
-          ..sort((a, b) {
-            final scheduledA =
-                a.scheduledAt?.toDate() ??
-                DateTime.fromMillisecondsSinceEpoch(0);
-            final scheduledB =
-                b.scheduledAt?.toDate() ??
-                DateTime.fromMillisecondsSinceEpoch(0);
-            return scheduledA.compareTo(scheduledB);
-          });
+    final rooms = snapshot.docs
+        .map((doc) => RoomModel.fromJson(doc.data(), doc.id))
+        .where((room) => includeAdultRooms || !room.isAdult)
+        .toList(growable: false)
+      ..sort((a, b) {
+        final scheduledA =
+            a.scheduledAt?.toDate() ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final scheduledB =
+            b.scheduledAt?.toDate() ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return scheduledA.compareTo(scheduledB);
+      });
     return rooms;
   }
 
@@ -715,6 +694,44 @@ class RoomService {
     );
   }
 
+  /// Keeps only rooms with a participant heartbeat inside the freshness window
+  /// and replaces the stored memberCount with that live count. A room whose
+  /// count cannot be verified is dropped rather than shown with stale numbers.
+  Future<List<RoomModel>> _withFreshParticipantCounts(
+    List<RoomModel> rooms,
+  ) async {
+    if (rooms.isEmpty) {
+      return rooms;
+    }
+    final cutoff = Timestamp.fromDate(
+      _now.subtract(_liveParticipantFreshWindow),
+    );
+    final results = await Future.wait(
+      rooms.map((room) async {
+        try {
+          final aggregate = await _roomsCollection
+              .doc(room.id)
+              .collection('participants')
+              .where('lastActiveAt', isGreaterThanOrEqualTo: cutoff)
+              .count()
+              .get();
+          final freshCount = aggregate.count ?? 0;
+          return freshCount > 0
+              ? room.copyWith(memberCount: freshCount)
+              : null;
+        } catch (error, stackTrace) {
+          Logger.warning(
+            'LIVE_ROOM_FRESHNESS count_failed roomId=${room.id}',
+            error: error,
+            stackTrace: stackTrace,
+          );
+          return null;
+        }
+      }),
+    );
+    return results.whereType<RoomModel>().toList(growable: false);
+  }
+
   Future<List<RoomModel>> getRecommendedLiveRooms({
     required int limit,
     Set<String> friendIds = const <String>{},
@@ -725,10 +742,11 @@ class RoomService {
       return const <RoomModel>[];
     }
 
-    final rooms = await getLiveRooms(
+    final candidates = await getLiveRooms(
       limit: math.max(limit * 2, limit),
       includeAdultRooms: includeAdultRooms,
     );
+    final rooms = await _withFreshParticipantCounts(candidates);
     final filtered = rooms
         .where((room) => !excludedHostIds.contains(room.hostId))
         .toList(growable: false);
@@ -760,9 +778,8 @@ class RoomService {
       return 'Friend is hosting';
     }
 
-    final friendPresenceCount = room.members
-        .where((memberId) => friendIds.contains(memberId))
-        .length;
+    final friendPresenceCount =
+        room.members.where((memberId) => friendIds.contains(memberId)).length;
     if (friendPresenceCount > 1) {
       return '$friendPresenceCount friends are here';
     }
@@ -795,9 +812,8 @@ class RoomService {
       return 'Friends';
     }
 
-    final friendPresenceCount = room.members
-        .where((memberId) => friendIds.contains(memberId))
-        .length;
+    final friendPresenceCount =
+        room.members.where((memberId) => friendIds.contains(memberId)).length;
     if (friendPresenceCount > 0) {
       return 'Friends';
     }
@@ -849,9 +865,8 @@ class RoomService {
 
     final hostFriendBonus = friendIds.contains(room.hostId) ? 25.0 : 0.0;
 
-    final friendPresenceCount = room.members
-        .where((memberId) => friendIds.contains(memberId))
-        .length;
+    final friendPresenceCount =
+        room.members.where((memberId) => friendIds.contains(memberId)).length;
     final friendPresenceBonus = math.min(friendPresenceCount * 6.0, 24.0);
 
     final updatedAt = room.updatedAt?.toDate();
@@ -930,12 +945,12 @@ class RoomService {
         .limit(1)
         .snapshots()
         .map((snapshot) {
-          if (snapshot.docs.isEmpty) {
-            return null;
-          }
-          final doc = snapshot.docs.first;
-          return RoomModel.fromJson(doc.data(), doc.id);
-        });
+      if (snapshot.docs.isEmpty) {
+        return null;
+      }
+      final doc = snapshot.docs.first;
+      return RoomModel.fromJson(doc.data(), doc.id);
+    });
   }
 
   Future<String> createRoom({
@@ -947,6 +962,7 @@ class RoomService {
     String? rules,
     bool isLive = true,
     bool isAdult = false,
+    bool subscriberOnly = false,
     String? thumbnailUrl,
     String? category,
     List<String> tags = const <String>[],
@@ -985,6 +1001,8 @@ class RoomService {
       'isLive': isLive,
       'endedAt': null,
       'isAdult': isAdult,
+      'subscriberOnly': subscriberOnly,
+      'creatorId': subscriberOnly ? trimmedHostId : null,
       'thumbnailUrl': thumbnailUrl?.trim(),
       'createdAt': now,
       'updatedAt': now,
@@ -1066,7 +1084,3 @@ class _StableLiveRoomBufferEntry {
   RoomModel room;
   DateTime? missingSince;
 }
-
-
-
-

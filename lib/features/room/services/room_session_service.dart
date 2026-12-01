@@ -23,19 +23,19 @@ class RoomJoinResult {
     required DateTime joinedAt,
     Set<String> excludedUserIds = const <String>{},
   }) : this._(
-         isSuccess: true,
-         joinedAt: joinedAt,
-         excludedUserIds: excludedUserIds,
-       );
+          isSuccess: true,
+          joinedAt: joinedAt,
+          excludedUserIds: excludedUserIds,
+        );
 
   const RoomJoinResult.failure(
     String errormessage, {
     Set<String> excludedUserIds = const <String>{},
   }) : this._(
-         isSuccess: false,
-         errormessage: errormessage,
-         excludedUserIds: excludedUserIds,
-       );
+          isSuccess: false,
+          errormessage: errormessage,
+          excludedUserIds: excludedUserIds,
+        );
 
   final bool isSuccess;
   final String? errormessage;
@@ -46,7 +46,7 @@ class RoomJoinResult {
 final roomSessionServiceProvider = Provider<RoomSessionService>((ref) {
   return RoomSessionService(
     firestore: ref.watch(roomFirestoreProvider),
-    roomSessionGateway: ref.read(roomSessionGatewayProvider),
+    roomSessionGateway: RoomSessionGateway(ref.watch(roomFirestoreProvider)),
     presenceController: ref.read(presenceControllerProvider.notifier),
   );
 });
@@ -56,11 +56,13 @@ class RoomSessionService {
     required FirebaseFirestore firestore,
     required RoomSessionGateway roomSessionGateway,
     required PresenceController presenceController,
-  }) : _firestore = firestore,
-       _roomSessionGateway = roomSessionGateway,
-       _presenceController = presenceController;
+  })  : _firestore = firestore,
+        _roomSessionGateway = roomSessionGateway,
+        _presenceController = presenceController;
 
-  static const Duration participantSyncInterval = Duration(seconds: 30);
+  // Keep sync interval below the controller heartbeat period (20s) so each
+  // heartbeat can refresh lastActiveAt instead of being throttled out.
+  static const Duration participantSyncInterval = Duration(seconds: 15);
 
   final FirebaseFirestore _firestore;
   final RoomSessionGateway _roomSessionGateway;
@@ -93,6 +95,55 @@ class RoomSessionService {
       }
     }
     return fallback;
+  }
+
+  Map<String, String> _asStringMap(dynamic value) {
+    if (value is! Map) {
+      return <String, String>{};
+    }
+
+    return {
+      for (final entry in value.entries)
+        if (entry.key is String &&
+            entry.value is String &&
+            (entry.key as String).trim().isNotEmpty &&
+            (entry.value as String).trim().isNotEmpty)
+          (entry.key as String).trim(): (entry.value as String).trim(),
+    };
+  }
+
+  bool _hasCompleteProfileData(Map<String, dynamic> data) {
+    final username = _asString(data['username']);
+    final age = (data['age'] as num?)?.toInt() ?? 0;
+    final location = _asString(data['location']);
+    final relationshipStatus = _asString(data['relationshipStatus']);
+    final avatarUrl =
+        _asString(data['avatarUrl'], fallback: _asString(data['photoUrl']));
+    final coverPhotoUrl = _asString(data['coverPhotoUrl']);
+    final galleryUrls = data['galleryUrls'];
+    return username.isNotEmpty &&
+        age >= 18 &&
+        location.isNotEmpty &&
+        relationshipStatus.isNotEmpty &&
+        avatarUrl.isNotEmpty &&
+        coverPhotoUrl.isNotEmpty &&
+        galleryUrls is List &&
+        galleryUrls.isNotEmpty;
+  }
+
+  String _participantRoleFromMemberRole(String memberRole) {
+    switch (memberRole.trim().toLowerCase()) {
+      case 'owner':
+      case 'host':
+        return 'host';
+      case 'cohost':
+      case 'moderator':
+      case 'trusted_speaker':
+      case 'stage':
+        return memberRole.trim().toLowerCase();
+      default:
+        return 'audience';
+    }
   }
 
   Future<RoomJoinResult> joinRoom({
@@ -156,11 +207,12 @@ class RoomSessionService {
         userId: normalizedUserId,
         action: () => _roomSessionGateway.getVerification(normalizedUserId),
       );
-      
+
       final isAdultVerified = verificationDoc.exists &&
-          _asBool(verificationDoc.data()?['isAdultVerified'], fallback: false) &&
+          _asBool(verificationDoc.data()?['isAdultVerified'],
+              fallback: false) &&
           verificationDoc.data()?['verificationStatus'] == 'verified';
-      
+
       if (!isAdultVerified) {
         AppTelemetry.logAction(
           domain: 'room',
@@ -174,7 +226,8 @@ class RoomSessionService {
           roomId: normalizedRoomId,
           joinedUserId: null,
           roomPhase: 'error',
-          roomError: 'This room is for verified adults only. Please complete adult verification.',
+          roomError:
+              'This room is for verified adults only. Please complete adult verification.',
         );
         return const RoomJoinResult.failure(
           'This room is for verified adults only. Please complete adult verification.',
@@ -190,38 +243,33 @@ class RoomSessionService {
       userId: normalizedUserId,
       action: () => _roomSessionGateway.getUser(normalizedUserId),
     );
-    
+
     if (!userDoc.exists) {
-      AppTelemetry.updateRoomState(
+      // Do not block room entry when profile bootstrap is delayed.
+      AppTelemetry.logAction(
+        domain: 'room',
+        action: 'join_profile_missing_non_blocking',
+        message:
+            'Profile document missing; continuing join with fallback identity.',
         roomId: normalizedRoomId,
-        joinedUserId: null,
-        roomPhase: 'error',
-        roomError: 'User profile not found. Please complete your profile setup first.',
-      );
-      return const RoomJoinResult.failure(
-        'User profile not found. Please complete your profile setup first.',
+        userId: normalizedUserId,
+        result: 'warn',
       );
     }
 
-    final isProfileComplete = _asBool(
-      userDoc.data()?['isComplete'],
-      fallback: false,
-    );
-    final firebaseUsername = _asString(userDoc.data()?['username']);
-    final firebaseDisplayName = _asString(userDoc.data()?['displayName']);
-    
-    // Profile is complete if isComplete flag is true OR both username and displayName are set
-    final hasBasicProfile = firebaseUsername.isNotEmpty && firebaseDisplayName.isNotEmpty;
-    
-    if (!isProfileComplete && !hasBasicProfile) {
-      AppTelemetry.updateRoomState(
+    final userData = userDoc.data() ?? const <String, dynamic>{};
+    final isProfileComplete =
+        _asBool(userData['isComplete'], fallback: false) ||
+            _hasCompleteProfileData(userData);
+
+    if (!isProfileComplete) {
+      AppTelemetry.logAction(
+        domain: 'room',
+        action: 'join_profile_incomplete_non_blocking',
+        message: 'Profile is incomplete; continuing join.',
         roomId: normalizedRoomId,
-        joinedUserId: null,
-        roomPhase: 'error',
-        roomError: 'Please complete your profile before joining rooms.',
-      );
-      return const RoomJoinResult.failure(
-        'Please complete your profile before joining rooms.',
+        userId: normalizedUserId,
+        result: 'warn',
       );
     }
 
@@ -299,25 +347,35 @@ class RoomSessionService {
 
     try {
       Future<void> executeJoin(Transaction tx) async {
-        final roomSnap = await tx.get(_roomSessionGateway.roomRef(normalizedRoomId));
+        final roomSnap =
+            await tx.get(_roomSessionGateway.roomRef(normalizedRoomId));
         if (!roomSnap.exists) {
           throw StateError('Room no longer exists');
         }
 
         final roomData = roomSnap.data()!;
-        final audienceIds = List<String>.from(roomData['audienceUserIds'] ?? []);
+        final audienceIds =
+            List<String>.from(roomData['audienceUserIds'] ?? []);
         final stageIds = List<String>.from(roomData['stageUserIds'] ?? []);
-        final audienceAvatarUrls = List<String>.from(roomData['audienceUserAvatarUrls'] ?? []);
-        final stageAvatarUrls = List<String>.from(roomData['stageUserAvatarUrls'] ?? []);
+        final avatarUrlsById = _asStringMap(
+          roomData['participantAvatarUrlsById'],
+        );
 
         if (!audienceIds.contains(normalizedUserId) &&
             !stageIds.contains(normalizedUserId)) {
           audienceIds.add(normalizedUserId);
-          // Add avatar URL to match the user we just added
-          audienceAvatarUrls.add(normalizedPhotoUrl.isNotEmpty ? normalizedPhotoUrl : '');
         }
 
         final currentParticipantSnap = await tx.get(participantRef);
+        final currentPhotoUrl = currentParticipantSnap.exists
+            ? _asString(currentParticipantSnap.data()?['photoUrl'])
+            : '';
+        final effectivePhotoUrl = normalizedPhotoUrl.isNotEmpty
+            ? normalizedPhotoUrl
+            : currentPhotoUrl;
+        if (effectivePhotoUrl.isNotEmpty) {
+          avatarUrlsById[normalizedUserId] = effectivePhotoUrl;
+        }
 
         if (currentParticipantSnap.exists) {
           final pData = currentParticipantSnap.data()!;
@@ -325,15 +383,19 @@ class RoomSessionService {
             throw StateError('You are banned from this room.');
           }
 
-          tx.set(participantRef, {
-            'userId': normalizedUserId,
-            'camOn': false,
-            'lastActiveAt': FieldValue.serverTimestamp(),
-            'userStatus': 'online',
-            if (normalizedDisplayName.isNotEmpty)
-              'displayName': normalizedDisplayName,
-            if (normalizedPhotoUrl.isNotEmpty) 'photoUrl': normalizedPhotoUrl,
-          }, SetOptions(merge: true));
+          tx.set(
+              participantRef,
+              {
+                'userId': normalizedUserId,
+                'camOn': false,
+                'lastActiveAt': FieldValue.serverTimestamp(),
+                'userStatus': 'online',
+                if (normalizedDisplayName.isNotEmpty)
+                  'displayName': normalizedDisplayName,
+                if (normalizedPhotoUrl.isNotEmpty)
+                  'photoUrl': normalizedPhotoUrl,
+              },
+              SetOptions(merge: true));
         } else {
           final participantRole = isHostUser ? 'host' : 'audience';
           tx.set(participantRef, {
@@ -351,26 +413,34 @@ class RoomSessionService {
           });
         }
 
-        tx.set(memberRef, {
-          'userId': normalizedUserId,
-          'role': isHostUser ? 'owner' : 'member',
-          'joinedAt': currentParticipantSnap.exists
-              ? (currentParticipantSnap.data()!['joinedAt'] ?? FieldValue.serverTimestamp())
-              : FieldValue.serverTimestamp(),
-          'lastActiveAt': FieldValue.serverTimestamp(),
-          if (normalizedDisplayName.isNotEmpty)
-            'displayName': normalizedDisplayName,
-          if (normalizedPhotoUrl.isNotEmpty) 'photoUrl': normalizedPhotoUrl,
-        }, SetOptions(merge: true));
+        tx.set(
+            memberRef,
+            {
+              'userId': normalizedUserId,
+              'role': isHostUser ? 'owner' : 'member',
+              'joinedAt': currentParticipantSnap.exists
+                  ? (currentParticipantSnap.data()!['joinedAt'] ??
+                      FieldValue.serverTimestamp())
+                  : FieldValue.serverTimestamp(),
+              'lastActiveAt': FieldValue.serverTimestamp(),
+              if (normalizedDisplayName.isNotEmpty)
+                'displayName': normalizedDisplayName,
+              if (normalizedPhotoUrl.isNotEmpty) 'photoUrl': normalizedPhotoUrl,
+            },
+            SetOptions(merge: true));
 
-        tx.update(_roomSessionGateway.roomRef(normalizedRoomId), {
+        final roomUpdate = <String, dynamic>{
           'audienceUserIds': audienceIds,
-          'audienceUserAvatarUrls': audienceAvatarUrls,
           'stageUserIds': stageIds,
-          'stageUserAvatarUrls': stageAvatarUrls,
+          'participantAvatarUrlsById': avatarUrlsById,
           'memberCount': audienceIds.length + stageIds.length,
           'updatedAt': FieldValue.serverTimestamp(),
-        });
+        };
+        tx.set(
+          _roomSessionGateway.roomRef(normalizedRoomId),
+          roomUpdate,
+          SetOptions(mergeFields: roomUpdate.keys.toList()),
+        );
       }
 
       if (transaction != null) {
@@ -380,17 +450,18 @@ class RoomSessionService {
       }
     } catch (e, stackTrace) {
       final errorMsg = e.toString();
-      final isPermissionDenied = errorMsg.contains('permission-denied') || 
-                                 errorMsg.contains('Permission denied') ||
-                                 errorMsg.contains('PERMISSION_DENIED');
-      
+      final isPermissionDenied = errorMsg.contains('permission-denied') ||
+          errorMsg.contains('Permission denied') ||
+          errorMsg.contains('PERMISSION_DENIED');
+
       // Enhanced logging for permission errors
       if (isPermissionDenied) {
-        debugPrint('[RoomJoinError] Permission-denied during transaction for room=$normalizedRoomId user=$normalizedUserId');
+        debugPrint(
+            '[RoomJoinError] Permission-denied during transaction for room=$normalizedRoomId user=$normalizedUserId');
         debugPrint('[RoomJoinError] Full error: $errorMsg');
         debugPrint('[RoomJoinError] Stack: $stackTrace');
       }
-      
+
       AppTelemetry.logAction(
         domain: 'room',
         action: 'join_transaction_failed',
@@ -403,14 +474,14 @@ class RoomSessionService {
         roomId: normalizedRoomId,
         joinedUserId: normalizedUserId,
         roomPhase: 'error',
-        roomError: isPermissionDenied 
-          ? 'Permission denied. Room may be restricted or you may not have access.'
-          : 'Failed to join room. Please try again.',
+        roomError: isPermissionDenied
+            ? 'Permission denied. Room may be restricted or you may not have access.'
+            : 'Failed to join room. Please try again.',
       );
       return RoomJoinResult.failure(
-        isPermissionDenied 
-          ? 'Permission denied. Room may be restricted or you may not have access.'
-          : 'Failed to join room. Please try again.',
+        isPermissionDenied
+            ? 'Permission denied. Room may be restricted or you may not have access.'
+            : 'Failed to join room. Please try again.',
         excludedUserIds: excludedUserIds,
       );
     }
@@ -465,37 +536,29 @@ class RoomSessionService {
       final roomData = roomSnap.data()!;
       final audienceIds = List<String>.from(roomData['audienceUserIds'] ?? []);
       final stageIds = List<String>.from(roomData['stageUserIds'] ?? []);
-      final audienceAvatarUrls = List<String>.from(roomData['audienceUserAvatarUrls'] ?? []);
-      final stageAvatarUrls = List<String>.from(roomData['stageUserAvatarUrls'] ?? []);
+      final avatarUrlsById = _asStringMap(
+        roomData['participantAvatarUrlsById'],
+      );
 
-      // Find and remove user from audience or stage
-      final audienceIndex = audienceIds.indexOf(normalizedUserId);
-      if (audienceIndex >= 0) {
-        audienceIds.removeAt(audienceIndex);
-        if (audienceIndex < audienceAvatarUrls.length) {
-          audienceAvatarUrls.removeAt(audienceIndex);
-        }
-      }
-
-      final stageIndex = stageIds.indexOf(normalizedUserId);
-      if (stageIndex >= 0) {
-        stageIds.removeAt(stageIndex);
-        if (stageIndex < stageAvatarUrls.length) {
-          stageAvatarUrls.removeAt(stageIndex);
-        }
-      }
+      audienceIds.remove(normalizedUserId);
+      stageIds.remove(normalizedUserId);
+      avatarUrlsById.remove(normalizedUserId);
 
       tx.delete(participantRef);
       tx.delete(memberRef);
 
-      tx.update(roomRef, {
+      final roomUpdate = <String, dynamic>{
         'audienceUserIds': audienceIds,
-        'audienceUserAvatarUrls': audienceAvatarUrls,
         'stageUserIds': stageIds,
-        'stageUserAvatarUrls': stageAvatarUrls,
+        'participantAvatarUrlsById': avatarUrlsById,
         'memberCount': audienceIds.length + stageIds.length,
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      };
+      tx.set(
+        roomRef,
+        roomUpdate,
+        SetOptions(mergeFields: roomUpdate.keys.toList()),
+      );
     }
 
     try {
@@ -532,15 +595,59 @@ class RoomSessionService {
       return lastParticipantSyncAt;
     }
 
-    await traceFirestoreWrite<void>(
-      path: 'rooms/$roomId/participants/$userId',
-      operation: 'room_heartbeat',
-      roomId: roomId,
-      userId: userId,
+    try {
+      await traceFirestoreWrite<void>(
+        path: 'rooms/$roomId/participants/$userId',
+        operation: 'room_heartbeat',
+        roomId: roomId,
+        userId: userId,
         action: () => _roomSessionGateway
-          .participantRef(roomId, userId)
-          .update({'lastActiveAt': now}),
-    );
+            .participantRef(roomId, userId)
+            .update({'lastActiveAt': now, 'userStatus': 'online'}),
+      );
+    } on FirebaseException catch (e) {
+      if (e.code != 'not-found') {
+        rethrow;
+      }
+
+      final memberRef = _roomSessionGateway.memberRef(roomId, userId);
+      final memberSnapshot = await traceFirestoreRead(
+        path: 'rooms/$roomId/members/$userId',
+        operation: 'recover_member_for_heartbeat',
+        roomId: roomId,
+        userId: userId,
+        action: memberRef.get,
+      );
+      if (!memberSnapshot.exists) {
+        rethrow;
+      }
+
+      final memberData = memberSnapshot.data() ?? const <String, dynamic>{};
+      final memberRole = _asString(memberData['role'], fallback: 'member');
+      final participantRole = _participantRoleFromMemberRole(memberRole);
+      final displayName = _asString(memberData['displayName']);
+      final photoUrl = _asString(memberData['photoUrl']);
+
+      await traceFirestoreWrite<void>(
+        path: 'rooms/$roomId/participants/$userId',
+        operation: 'recover_participant_from_member_heartbeat',
+        roomId: roomId,
+        userId: userId,
+        action: () => _roomSessionGateway.participantRef(roomId, userId).set({
+          'userId': userId,
+          'role': participantRole,
+          'isBanned': false,
+          'isMuted': false,
+          'camOn': false,
+          'userStatus': 'online',
+          if (displayName.isNotEmpty) 'displayName': displayName,
+          if (photoUrl.isNotEmpty) 'photoUrl': photoUrl,
+          'joinedAt': memberData['joinedAt'] ?? FieldValue.serverTimestamp(),
+          'lastActiveAt': now,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true)),
+      );
+    }
 
     return now;
   }
@@ -595,4 +702,3 @@ class RoomSessionService {
     );
   }
 }
-

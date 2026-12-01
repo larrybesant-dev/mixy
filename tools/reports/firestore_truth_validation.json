@@ -1,15 +1,16 @@
 {
   "schemaVersion": "1.0.0",
-  "startedAt": "2026-07-18T13:26:05.440Z",
-  "finishedAt": "2026-07-18T13:26:07.104Z",
-  "durationMs": 1664,
-  "sampleSize": 500,
-  "totalScanned": 4,
+  "startedAt": "2026-11-12T23:47:18.672Z",
+  "finishedAt": "2026-11-12T23:47:20.800Z",
+  "durationMs": 2128,
+  "sampleSize": null,
+  "scope": "rooms",
+  "totalScanned": 57,
   "totalViolations": 0,
   "passed": true,
   "summary": {
     "conversations": {
-      "scanned": 3,
+      "scanned": 0,
       "violations": 0
     },
     "messages": {
@@ -17,11 +18,11 @@
       "violations": 0
     },
     "rooms": {
-      "scanned": 1,
+      "scanned": 9,
       "violations": 0
     },
     "roomParticipants": {
-      "scanned": 0,
+      "scanned": 48,
       "violations": 0
     },
     "follows": {

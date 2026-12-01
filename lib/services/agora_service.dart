@@ -106,6 +106,11 @@ class AgoraService extends RtcRoomService with DiagnosticLogger {
   bool get isLocalVideoCapturing => _localVideoCapturing;
   @override
   bool get isLocalAudioMuted => _localAudioMuted;
+  @override
+  bool get supportsCameraSwitch =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   @override
   RtcConnectionState get connectionState => _recoveryHandler.state;
@@ -117,7 +122,11 @@ class AgoraService extends RtcRoomService with DiagnosticLogger {
   @override
   bool get isSharingSystemAudio => false;
   @override
-  Future<void> shareSystemAudio(bool enabled) async {}
+  Future<void> shareSystemAudio(bool enabled) async {
+    throw UnsupportedError(
+      'System audio sharing is available in the web app only.',
+    );
+  }
 
   @override
   bool isRemoteSpeaking(int uid) => _speakingUids.contains(uid);
@@ -194,6 +203,17 @@ class AgoraService extends RtcRoomService with DiagnosticLogger {
         publishMicrophoneTrack: enabled,
       ),
     );
+  }
+
+  @override
+  Future<void> switchCamera() async {
+    if (!supportsCameraSwitch || !_initialized || !_localVideoCapturing) {
+      throw const AgoraServiceException(
+        code: 'camera-switch-unavailable',
+        message: 'Turn on video before switching cameras.',
+      );
+    }
+    await _engine.switchCamera();
   }
 
   Future<void> _startCameraCaptureAfterRoleUpgrade() async {
@@ -1371,6 +1391,5 @@ class AgoraService extends RtcRoomService with DiagnosticLogger {
     _initialized = false;
   }
 }
-
 
 

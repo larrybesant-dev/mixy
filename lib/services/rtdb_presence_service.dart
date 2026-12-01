@@ -38,10 +38,13 @@ class RtdbPresenceService {
     if (existing != null && existing.trim().isNotEmpty) {
       return existing;
     }
+
     final created = _buildSessionId();
     _sessionId = created;
     return created;
   }
+
+  String get sessionId => _ensureSessionId();
 
   DatabaseReference? _sessionRef(String userId) {
     final sessionId = _ensureSessionId();
@@ -205,6 +208,3 @@ class RtdbPresenceService {
     }
   }
 }
-
-
-

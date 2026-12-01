@@ -101,7 +101,15 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
   RoomPolicyController get _roomPolicy => _cachedRoomPolicy!;
   UserCamPermissionsController get _camPermissions => _cachedCamPermissions!;
   FirebaseFirestore get _firestore => _cachedFirestore!;
-  _RoomSessionState get _session => _cachedSession!;
+  _RoomSessionState get _session {
+    final cached = _cachedSession;
+    if (cached != null) {
+      return cached;
+    }
+    final restored = ref.read(_roomSessionStateProvider(arg));
+    _cachedSession = restored;
+    return restored;
+  }
 
   RoomSessionService? _cachedSessionService;
   HostControls? _cachedHostControls;
@@ -1582,7 +1590,7 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
           transaction: transaction,
         );
       });
-      unawaited(SessionPersistence.saveLastRoom(null));
+      unawaited(_clearPersistedLastRoom());
     }
 
     AppEventBus.instance.emit(
@@ -1596,6 +1604,14 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
       ),
     );
     _resetLocalSessionState();
+  }
+
+  Future<void> _clearPersistedLastRoom() async {
+    try {
+      await SessionPersistence.saveLastRoom(null);
+    } catch (_) {
+      // Best effort only. Persistence transport failures should not break leave.
+    }
   }
 
   Future<void> pausePresence() async {
@@ -1770,6 +1786,21 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
     return _micAccess.denyRequest(arg, requestId);
   }
 
+  Future<void> promoteMicQueueRequest(String requestId) async {
+    await _requireStageAuthority();
+    return _micAccess.bumpPriority(arg, requestId);
+  }
+
+  Future<void> demoteMicQueueRequest(String requestId) async {
+    await _requireStageAuthority();
+    return _micAccess.lowerPriority(arg, requestId);
+  }
+
+  Future<void> dismissMicQueueRequest(String requestId) async {
+    await _requireStageAuthority();
+    return _micAccess.expireNow(arg, requestId);
+  }
+
   Future<void> cancelMicRequest(String requestId) {
     final actorUserId = _actorUserId;
     if (!state.canExecute(RoomAction.requestMic, userId: actorUserId)) {
@@ -1871,14 +1902,9 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
   }
 
   Future<void> unmuteUser(String userId) async {
-    final normalizedUserId = userId.trim();
-    await _requireModerationAuthority();
-    await _hostControls.unmuteUser(
-      arg,
-      normalizedUserId,
-      actorId: _actorUserId,
+    throw StateError(
+      'Participants must consent by turning their own microphone back on.',
     );
-    _logModerationAction('unmute_user', targetUserId: normalizedUserId);
   }
 
   Future<void> promoteTrustedSpeaker(String userId) async {
@@ -2055,6 +2081,11 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
   Future<void> muteUserToggle(String userId, bool muted) async {
     final normalizedUserId = userId.trim();
     if (normalizedUserId.isEmpty) return;
+    if (!muted) {
+      throw StateError(
+        'Participants must consent by turning their own microphone back on.',
+      );
+    }
     await _requireModerationAuthority();
     await _roomRepository.muteParticipant(
       roomId: arg,
@@ -2141,7 +2172,6 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
     );
   }
 }
-
 
 
 

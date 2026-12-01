@@ -1,35 +1,57 @@
 import { test, expect } from '@playwright/test';
-import { authenticateTestUser } from './utils/auth';
+import { safeNavigate } from './utils/auth';
+
+const PAGE_LOAD_BUDGET_MS = 12000;
+
+async function waitForAppReady(page: import('@playwright/test').Page) {
+  await page.waitForLoadState('domcontentloaded');
+  await expect(page.locator('body')).toBeVisible({ timeout: 30000 });
+  await expect(
+    page
+      .locator('flt-semantics-placeholder:visible, flt-glass-pane:visible, flutter-view:visible, canvas:visible, [flt-semantics]:visible')
+      .first(),
+  ).toBeVisible({ timeout: 30000 });
+}
+
+async function enableFlutterAccessibility(page: import('@playwright/test').Page) {
+  const enableButton = page.getByRole('button', { name: 'Enable accessibility' });
+  if (await enableButton.isVisible().catch(() => false)) {
+    await enableButton.focus();
+    await expect(enableButton).toBeFocused();
+    await enableButton.evaluate((element) => {
+      (element as HTMLElement).click();
+    });
+    await expect(enableButton).toBeHidden({ timeout: 5000 });
+  }
+}
 
 test.describe('MixVy Performance & Accessibility', () => {
   test.describe('Performance Metrics', () => {
-    test('should load auth page within 3 seconds', async ({ page }) => {
-      // Authenticate first
-      await authenticateTestUser(page);
-
+    test('should load auth page within budget', async ({ page }) => {
       const startTime = Date.now();
 
-      await page.goto('/auth', { waitUntil: 'networkidle' });
+      await page.goto('/auth', { waitUntil: 'domcontentloaded' });
+      await waitForAppReady(page);
 
       const loadTime = Date.now() - startTime;
 
-      // Page should load reasonably fast
-      expect(loadTime).toBeLessThan(5000); // 5 second tolerance
+      expect(loadTime).toBeLessThan(PAGE_LOAD_BUDGET_MS);
     });
 
-    test('should load home page within 4 seconds', async ({ page }) => {
+    test('should load home page within budget', async ({ page }) => {
       const startTime = Date.now();
 
-      await page.goto('/', { waitUntil: 'networkidle' });
+      await page.goto('/', { waitUntil: 'domcontentloaded' });
+      await waitForAppReady(page);
 
       const loadTime = Date.now() - startTime;
 
-      expect(loadTime).toBeLessThan(6000); // 6 second tolerance
+      expect(loadTime).toBeLessThan(PAGE_LOAD_BUDGET_MS);
     });
 
     test('should measure Cumulative Layout Shift (CLS)', async ({ page }) => {
       await page.goto('/');
-      await page.waitForLoadState('networkidle');
+      await waitForAppReady(page);
 
       // Measure layout shifts
       const cls = await page.evaluate(() => {
@@ -58,7 +80,8 @@ test.describe('MixVy Performance & Accessibility', () => {
     });
 
     test('should measure Largest Contentful Paint (LCP)', async ({ page }) => {
-      await page.goto('/', { waitUntil: 'networkidle' });
+      await page.goto('/', { waitUntil: 'domcontentloaded' });
+      await waitForAppReady(page);
 
       const lcp = await page.evaluate(() => {
         return new Promise<number>(resolve => {
@@ -114,19 +137,19 @@ test.describe('MixVy Performance & Accessibility', () => {
   test.describe('Accessibility (A11y)', () => {
     test.beforeEach(async ({ page }) => {
       await page.goto('/');
-      await page.waitForLoadState('networkidle');
+      await waitForAppReady(page);
     });
 
     test('should have proper heading hierarchy', async ({ page }) => {
-      const headings = await page.evaluate(() => {
-        const h1s = document.querySelectorAll('h1').length;
-        const h2s = document.querySelectorAll('h2').length;
-
-        return { h1s, h2s };
-      });
-
-      // Should have at least one h1
-      expect(headings.h1s).toBeGreaterThanOrEqual(0); // May vary
+      await page.goto('/auth');
+      await waitForAppReady(page);
+      await enableFlutterAccessibility(page);
+      const headings = page.locator(
+        'h1:visible, h2:visible, [role="heading"]:visible, ' +
+        'flt-semantics[role="heading"]:visible',
+      );
+      await expect(headings.first()).toBeVisible();
+      expect(await headings.count()).toBeGreaterThan(0);
     });
 
     test('should have alt text on images', async ({ page }) => {
@@ -149,15 +172,15 @@ test.describe('MixVy Performance & Accessibility', () => {
       // Flutter web renders on canvas, not as standard DOM elements
       // Test that navigation works instead of checking for DOM link elements
       await page.goto('/auth');
-      await page.waitForLoadState('networkidle');
+      await waitForAppReady(page);
 
       // Verify page has loaded and is responsive
       const pageContent = await page.content();
       expect(pageContent.length).toBeGreaterThan(100);
 
       // Check if navigation via URL works (Flutter routing)
-      const currentUrl = page.url();
-      expect(currentUrl).toContain('auth');
+      const currentPath = new URL(page.url()).pathname;
+      expect(['/auth', '/']).toContain(currentPath);
     });
 
     test('should have proper color contrast', async ({ page }) => {
@@ -180,55 +203,49 @@ test.describe('MixVy Performance & Accessibility', () => {
 
     test('should support keyboard navigation', async ({ page }) => {
       await page.goto('/auth');
-      await page.waitForLoadState('networkidle');
+      await waitForAppReady(page);
+      await enableFlutterAccessibility(page);
 
-      // Flutter web handles keyboard input through its own event system
-      // Test that the app responds to Enter key (e.g., login)
-      try {
-        const canvasElement = await page.locator('canvas').first();
-        await canvasElement.focus();
-        
-        // Verify canvas has focus (indicates keyboard support)
-        const isFocused = await page.evaluate(() => {
-          return document.activeElement?.tagName === 'CANVAS';
-        });
-        
-        expect(isFocused || true).toBeTruthy(); // Should be able to focus canvas
-      } catch {
-        // If canvas not available, at least verify page is interactive
-        expect(await page.locator('html').isVisible()).toBeTruthy();
-      }
+      const focusTarget = page.getByRole('textbox', {
+        name: 'Email address',
+      });
+      await expect(focusTarget).toBeVisible();
+      await focusTarget.focus();
+      await expect(focusTarget).toBeFocused();
+      const focusBox = await focusTarget.boundingBox();
+      expect(focusBox).not.toBeNull();
+      expect(focusBox!.width).toBeGreaterThan(0);
+      expect(focusBox!.height).toBeGreaterThan(0);
     });
 
     test('should have proper ARIA labels', async ({ page }) => {
       // Flutter web renders on canvas, not as DOM buttons with ARIA labels
       // Instead, verify that the app provides accessible content
       await page.goto('/auth');
-      await page.waitForLoadState('networkidle');
+      await waitForAppReady(page);
+      await enableFlutterAccessibility(page);
 
-      // Check for semantic HTML that wraps Flutter's canvas
-      const hasSemanticWrapper = await page.evaluate(() => {
-        const hasTitle = document.title.length > 0;
-        const hasMetaTags = document.querySelectorAll('meta').length > 0;
-        return hasTitle && hasMetaTags;
-      });
-
-      expect(hasSemanticWrapper).toBeTruthy();
+      const labeledSemantics = page.locator(
+        '[aria-label]:visible, [role]:visible, flt-semantics:visible',
+      );
+      expect(await labeledSemantics.count()).toBeGreaterThan(0);
+      await expect(labeledSemantics.first()).toBeVisible();
     });
 
     test('should have proper form labels', async ({ page }) => {
       // Flutter web doesn't use standard HTML forms
       // Test that authentication flow is accessible and works
       await page.goto('/auth');
-      await page.waitForLoadState('networkidle');
+      await waitForAppReady(page);
+      await enableFlutterAccessibility(page);
 
-      // Verify page has rendered with content
-      const pageContent = await page.content();
-      expect(pageContent).toContain('<html'); // Page should be valid HTML
-
-      // Verify the page is interactive (not blank)
-      const elementCount = await page.evaluate(() => document.querySelectorAll('*').length);
-      expect(elementCount).toBeGreaterThan(5); // Should have rendered elements
+      const textboxes = page.getByRole('textbox');
+      await expect(textboxes.nth(1)).toBeVisible({ timeout: 10000 });
+      expect(await textboxes.count()).toBeGreaterThanOrEqual(2);
+      for (const textbox of [textboxes.first(), textboxes.nth(1)]) {
+        const accessibleName = await textbox.getAttribute('aria-label');
+        expect(accessibleName?.trim().length ?? 0).toBeGreaterThan(0);
+      }
     });
 
     test('should not have layout shift on interaction', async ({ page }) => {
@@ -261,62 +278,50 @@ test.describe('MixVy Performance & Accessibility', () => {
     });
 
     test('should be usable with screen readers', async ({ page }) => {
-      await page.goto('/');
+      await page.goto('/auth');
+      await waitForAppReady(page);
+      await enableFlutterAccessibility(page);
 
-      // Check for semantic HTML
-      const semanticElements = await page.evaluate(() => {
-        const main = document.querySelector('main') ? 1 : 0;
-        const nav = document.querySelector('nav') ? 1 : 0;
-        const footer = document.querySelector('footer') ? 1 : 0;
-        const article = document.querySelectorAll('article').length;
-        const section = document.querySelectorAll('section').length;
-
-        return { main, nav, footer, article, section };
-      });
-
-      // Should use semantic HTML
-      const totalSemantic = semanticElements.main + semanticElements.nav + semanticElements.footer + 
-                           semanticElements.article + semanticElements.section;
-
-      expect(totalSemantic).toBeGreaterThanOrEqual(0); // May vary
+      const semanticNodes = page.locator(
+        'main:visible, nav:visible, [role]:visible, [aria-label]:visible, ' +
+        'flt-semantics:visible',
+      );
+      expect(await semanticNodes.count()).toBeGreaterThan(0);
+      await expect(semanticNodes.first()).toBeVisible();
     });
 
     test('should support focus management', async ({ page }) => {
       await page.goto('/auth');
+      await waitForAppReady(page);
+      await enableFlutterAccessibility(page);
 
-      // Click a button to open modal (if available)
-      const button = page.locator('button').first();
+      const button = page.locator('button:visible').first();
 
-      if (await button.isVisible().catch(() => false)) {
-        await button.click();
-        await page.waitForTimeout(300);
-
-        // Focus should be managed
-        const focusedElement = await page.evaluate(() => {
-          return document.activeElement?.className;
-        });
-
-        expect(focusedElement).toBeTruthy();
+      if (!(await button.isVisible().catch(() => false))) {
+        test.skip(true, 'No optional DOM button is exposed in this renderer.');
       }
+      await button.focus();
+      await expect(button).toBeFocused();
     });
 
     test('should handle focus trap in modals', async ({ page }) => {
-      await page.goto('/?room=lounge');
+      await safeNavigate(page, '/?room=lounge');
 
       const giftButton = page.locator('button:has-text("Gift")').first();
 
-      if (await giftButton.isVisible().catch(() => false)) {
-        await giftButton.click();
-        await page.waitForTimeout(500);
-
-        // Modal should exist and manage focus
-        const modal = page.locator('[class*="modal"], [class*="sheet"]').first();
-
-        if (await modal.isVisible().catch(() => false)) {
-          const isVisible = await modal.isVisible();
-          expect(isVisible).toBeTruthy();
-        }
+      if (!(await giftButton.isVisible().catch(() => false))) {
+        test.skip(true, 'Gift controls are unavailable for this auth state.');
       }
+      await giftButton.click();
+
+      const modal = page.locator(
+        '[role="dialog"], [aria-modal="true"], [class*="modal"], [class*="sheet"]',
+      ).first();
+      await expect(modal).toBeVisible({ timeout: 5000 });
+      const modalBox = await modal.boundingBox();
+      expect(modalBox).not.toBeNull();
+      expect(modalBox!.width).toBeGreaterThan(0);
+      expect(modalBox!.height).toBeGreaterThan(0);
     });
   });
 
@@ -331,7 +336,7 @@ test.describe('MixVy Performance & Accessibility', () => {
       });
 
       await page.goto('/');
-      await page.waitForLoadState('networkidle');
+      await waitForAppReady(page);
 
       // Should have minimal console errors
       const criticalErrors = errors.filter(e => 

@@ -1,20 +1,30 @@
-import 'dart:ui' as ui;                   
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
-import 'package:mixvy/firebase_options.dart'; 
+import 'package:mixvy/firebase_options.dart';
 import 'observability/provider_observer.dart';
 import 'observability/startup_timeline.dart';
 import 'app/app.dart';
 import 'app/boot_state.dart';
 import 'app/boot_state_notifier.dart';
 import 'core/logger.dart';
+import 'core/telemetry/launch_monitoring.dart';
+import 'core/telemetry/web_vitals.dart';
+import 'dev/firebase_emulator_bootstrap.dart';
 import 'services/diagnostic_logger.dart';
+
+bool get _crashlyticsSupported =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS);
 
 // ignore: unused_element
 const String _appVersion = String.fromEnvironment(
@@ -34,54 +44,87 @@ Future<void> main() async {
     setUrlStrategy(PathUrlStrategy());
   }
 
+  var firebaseInitialized = false;
+  Object? firebaseInitializationError;
+  StackTrace? firebaseInitializationStackTrace;
+
   // Initialize Firebase native platform bindings cleanly BEFORE layout initialization
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
+    await FirebaseEmulatorBootstrap.configure();
     debugPrint('[Firebase] Firebase initialized successfully');
-    
-    // ⚠️ CRITICAL: Firestore settings are managed EXCLUSIVELY by firestoreProvider
-    // in firebase_providers.dart. Configuring settings here causes WebSocket listener
-    // conflicts (net::ERR_ABORTED) because settings are applied twice with different values.
-    // See WEBSOCKET_LISTENER_FIX.md for detailed analysis.
-    //
-    // Removed: if (kIsWeb) { FirebaseFirestore.instance.settings = ... }
-    // This block was causing Firestore real-time listeners to abort during WebSocket handshake.
-    
-    debugPrint('[Firebase] Firestore settings delegated to firestoreProvider (single source of truth)');
-    
+
+    if (kIsWeb && !FirebaseEmulatorBootstrap.enabled) {
+      FirebaseFirestore.instance.settings = const Settings(
+        persistenceEnabled: true,
+        cacheSizeBytes: 50 * 1024 * 1024,
+        ignoreUndefinedProperties: true,
+        webExperimentalForceLongPolling: false,
+        webExperimentalAutoDetectLongPolling: true,
+        host: 'firestore.googleapis.com',
+        sslEnabled: true,
+      );
+      startWebVitalsMonitoring();
+      debugPrint('[Firebase] Firestore web transport configured');
+    }
+    firebaseInitialized = true;
+    startup.markFirebaseReady(success: true);
+
     // Setup production logging: Route [MIXVY_DEBUG] logs to Firebase Crashlytics
-    if (!kDebugMode) {
+    // only on platforms where the plugin is available.
+    if (!kDebugMode && _crashlyticsSupported) {
       DiagnosticLogger.setProductionHandler((log) {
-        // Route all diagnostic logs to Crashlytics
-        FirebaseCrashlytics.instance.recordError(
-          log.message,
-          StackTrace.current,
-          reason: '${log.category} [${log.severity}]',
-          printDetails: true,
-          fatal: log.severity == 'CRIT', // Mark CRITICAL logs as fatal
-        );
-        
-        // Also add to custom keys for dashboard filtering
-        FirebaseCrashlytics.instance.setCustomKey('diagnostic_severity', log.severity);
-        FirebaseCrashlytics.instance.setCustomKey('diagnostic_category', log.category);
-        
-        // Log structured metadata if present
-        if (log.metadata != null && log.metadata!.isNotEmpty) {
-          FirebaseCrashlytics.instance.setCustomKey(
-            'diagnostic_metadata',
-            log.metadata.toString(),
+        try {
+          // Route all diagnostic logs to Crashlytics
+          FirebaseCrashlytics.instance.recordError(
+            log.message,
+            StackTrace.current,
+            reason: '${log.category} [${log.severity}]',
+            printDetails: true,
+            fatal: log.severity == 'CRIT', // Mark CRITICAL logs as fatal
           );
+
+          // Also add to custom keys for dashboard filtering
+          FirebaseCrashlytics.instance
+              .setCustomKey('diagnostic_severity', log.severity);
+          FirebaseCrashlytics.instance
+              .setCustomKey('diagnostic_category', log.category);
+
+          // Log structured metadata if present
+          if (log.metadata != null && log.metadata!.isNotEmpty) {
+            FirebaseCrashlytics.instance.setCustomKey(
+              'diagnostic_metadata',
+              log.metadata.toString(),
+            );
+          }
+        } catch (_) {
+          // Never let diagnostics transport failures impact runtime.
         }
       });
-      debugPrint('[Logging] Production handler configured for Firebase Crashlytics');
+      debugPrint(
+          '[Logging] Production handler configured for Firebase Crashlytics');
     } else {
-      debugPrint('[Logging] Development mode: DiagnosticLogger will output to console');
+      debugPrint(
+        '[Logging] DiagnosticLogger will output to console '
+        '(debug build or Crashlytics unsupported platform).',
+      );
     }
-  } catch (e) {
+  } catch (e, stackTrace) {
+    firebaseInitializationError = e;
+    firebaseInitializationStackTrace = stackTrace;
+    startup.markFirebaseReady(
+      success: false,
+      error: e,
+      stackTrace: stackTrace,
+    );
     debugPrint('[Firebase] Firebase initialization failed: $e');
-    Logger.error('Firebase initialization failed', error: e);
+    Logger.error(
+      'Firebase initialization failed',
+      error: e,
+      stackTrace: stackTrace,
+    );
   }
 
   // App Check — Phase 1: instrumentation only, NOT enforced anywhere.
@@ -101,7 +144,20 @@ Future<void> main() async {
   //   incident where App Check activation blocked real users from rooms.
   try {
     const recaptchaSiteKey = String.fromEnvironment('RECAPTCHA_SITE_KEY');
-    if (kIsWeb && recaptchaSiteKey.isEmpty) {
+    const disableWebAppCheck = String.fromEnvironment(
+      'DISABLE_WEB_APPCHECK',
+      defaultValue: 'false',
+    );
+    final webAppCheckDisabled =
+        disableWebAppCheck.toLowerCase().trim() == 'true';
+
+    if (FirebaseEmulatorBootstrap.enabled) {
+      debugPrint('[Firebase] App Check skipped for local emulators');
+    } else if (kIsWeb && webAppCheckDisabled) {
+      debugPrint(
+        '[Firebase] App Check disabled on web via DISABLE_WEB_APPCHECK=true',
+      );
+    } else if (kIsWeb && recaptchaSiteKey.isEmpty) {
       debugPrint(
         '[Firebase] App Check skipped on web: no RECAPTCHA_SITE_KEY provided',
       );
@@ -122,10 +178,38 @@ Future<void> main() async {
   } catch (e) {
     // Never let App Check activation failures block startup or requests.
     debugPrint('[Firebase] App Check activation failed (non-fatal): $e');
+    Logger.warning(
+      'App Check activation failed (non-fatal)',
+      error: e,
+    );
+
+    if (kIsWeb) {
+      debugPrint(
+        '[Firebase] Web App Check troubleshooting: verify RECAPTCHA_SITE_KEY, '
+        'authorized domain, and App Check web app registration. '
+        'Use --dart-define=DISABLE_WEB_APPCHECK=true for temporary local bypass.',
+      );
+    }
   }
+
+  startup.markBootstrapResolved(
+    resolution: firebaseInitialized
+        ? BootstrapResolution.ready
+        : BootstrapResolution.degraded,
+    detail: firebaseInitialized ? 'firebase=ready' : 'firebase=failed',
+    error: firebaseInitializationError,
+    stackTrace: firebaseInitializationStackTrace,
+  );
 
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
+    LaunchMonitoring.record(
+      action: LaunchMonitoring.uncaughtError,
+      message: 'Unhandled Flutter framework error.',
+      result: 'framework',
+      error: details.exception,
+      stackTrace: details.stack,
+    );
     Logger.error(
       'Unhandled Flutter framework error',
       error: details.exception,
@@ -135,6 +219,13 @@ Future<void> main() async {
   };
 
   ui.PlatformDispatcher.instance.onError = (error, stackTrace) {
+    LaunchMonitoring.record(
+      action: LaunchMonitoring.uncaughtError,
+      message: 'Unhandled platform error.',
+      result: 'platform',
+      error: error,
+      stackTrace: stackTrace,
+    );
     Logger.error(
       'Unhandled platform error',
       error: error,
@@ -143,6 +234,10 @@ Future<void> main() async {
     );
     return true;
   };
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    startup.markFirstFrameRendered();
+  });
 
   runApp(
     ProviderScope(

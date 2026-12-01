@@ -24,11 +24,13 @@ class RoomUserTile extends StatefulWidget {
     required this.role,
     required this.isMe,
     this.avatarUrl,
+    this.isCamOn = false,
     this.isMicOn = false,
     this.isMuted = false,
     this.micExpiresAt,
     this.rankTier = 0,
     this.diamondLevel = 0,
+    this.isViewingMe = false,
     this.layout = RoomUserTileLayout.grid,
     this.compact = false,
     this.onTap,
@@ -38,11 +40,13 @@ class RoomUserTile extends StatefulWidget {
   final String? avatarUrl;
   final String role;
   final bool isMe;
+  final bool isCamOn;
   final bool isMicOn;
   final bool isMuted;
   final DateTime? micExpiresAt;
   final int rankTier;
   final int diamondLevel;
+  final bool isViewingMe;
   final RoomUserTileLayout layout;
   final bool compact;
   final VoidCallback? onTap;
@@ -57,9 +61,11 @@ class _RoomUserTileState extends State<RoomUserTile>
   late final Animation<double> _scaleAnim;
   Timer? _tickTimer;
   int _secondsLeft = 0;
+  bool _avatarLoadFailed = false;
 
   bool get _isSpeaking => widget.isMicOn && !widget.isMuted;
-  String get _normalizedRole => normalizeRoomRole(widget.role, fallbackRole: '');
+  String get _normalizedRole =>
+      normalizeRoomRole(widget.role, fallbackRole: '');
   bool get _isHost => isHostLikeRole(_normalizedRole);
   bool get _isCohost => _normalizedRole == roomRoleCohost;
   bool get _isSpeaker => _normalizedRole == roomRoleStage;
@@ -133,6 +139,9 @@ class _RoomUserTileState extends State<RoomUserTile>
       _tickTimer?.cancel();
       _startTimer();
     }
+    if (oldWidget.avatarUrl != widget.avatarUrl) {
+      _avatarLoadFailed = false;
+    }
   }
 
   @override
@@ -178,16 +187,32 @@ class _RoomUserTileState extends State<RoomUserTile>
           children: [
             _buildAvatar(),
             const SizedBox(height: 4),
-            Text(
-              widget.isMe ? '${widget.displayName} (you)' : widget.displayName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.raleway(
-                fontSize: widget.compact ? 9 : 10,
-                fontWeight: widget.isMe ? FontWeight.w700 : FontWeight.w500,
-                color: widget.isMe ? _kGold : Colors.white.withValues(alpha: 0.9),
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    widget.isMe
+                        ? '${widget.displayName} (you)'
+                        : widget.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.raleway(
+                      fontSize: widget.compact ? 9 : 10,
+                      fontWeight:
+                          widget.isMe ? FontWeight.w700 : FontWeight.w500,
+                      color: widget.isMe
+                          ? _kGold
+                          : Colors.white.withValues(alpha: 0.9),
+                    ),
+                  ),
+                ),
+                if (widget.isViewingMe) ...[
+                  const SizedBox(width: 3),
+                  _buildViewerIndicator(),
+                ],
+              ],
             ),
             if (widget.rankTier > 0 || widget.diamondLevel > 0) ...[
               const SizedBox(height: 2),
@@ -225,17 +250,30 @@ class _RoomUserTileState extends State<RoomUserTile>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    widget.isMe ? '${widget.displayName} (you)' : widget.displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.raleway(
-                      fontSize: 12,
-                      fontWeight: widget.isMe ? FontWeight.w700 : FontWeight.w500,
-                      color: widget.isMe
-                          ? _kGold
-                          : Colors.white.withValues(alpha: 0.85),
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          widget.isMe
+                              ? '${widget.displayName} (you)'
+                              : widget.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.raleway(
+                            fontSize: 12,
+                            fontWeight:
+                                widget.isMe ? FontWeight.w700 : FontWeight.w500,
+                            color: widget.isMe
+                                ? _kGold
+                                : Colors.white.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      ),
+                      if (widget.isViewingMe) ...[
+                        const SizedBox(width: 4),
+                        _buildViewerIndicator(),
+                      ],
+                    ],
                   ),
                   if (widget.rankTier > 0 || widget.diamondLevel > 0)
                     RoomRankDiamondBadgeRow(
@@ -246,6 +284,19 @@ class _RoomUserTileState extends State<RoomUserTile>
                 ],
               ),
             ),
+            if (_isSpeaking) ...[
+              const SizedBox(width: 6),
+              _buildAudioMeter(),
+            ],
+            const SizedBox(width: 6),
+            Icon(
+              widget.isCamOn ? Icons.videocam : Icons.videocam_off,
+              size: 13,
+              color: widget.isCamOn
+                  ? _kGreen.withValues(alpha: 0.7)
+                  : _kRed.withValues(alpha: 0.55),
+            ),
+            const SizedBox(width: 6),
             Icon(
               widget.isMuted || !widget.isMicOn ? Icons.mic_off : Icons.mic,
               size: 13,
@@ -259,18 +310,74 @@ class _RoomUserTileState extends State<RoomUserTile>
     );
   }
 
+  Widget _buildAudioMeter() {
+    return AnimatedBuilder(
+      animation: _pulseCtrl,
+      builder: (context, _) {
+        final pulse = _pulseCtrl.value;
+        final h1 = 4.0 + (pulse * 8.0);
+        final h2 = 6.0 + ((1.0 - pulse) * 7.0);
+        final h3 = 5.0 + ((pulse < 0.5 ? pulse : 1.0 - pulse) * 10.0);
+
+        Widget bar(double height) {
+          return Container(
+            width: 2.5,
+            height: height,
+            decoration: BoxDecoration(
+              color: _kWineRedBright.withValues(alpha: 0.90),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          );
+        }
+
+        return SizedBox(
+          width: 14,
+          height: 14,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [bar(h1), bar(h2), bar(h3)],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildViewerIndicator() {
+    return const Tooltip(
+      message: 'Viewing your camera',
+      child: Icon(
+        Icons.visibility,
+        key: ValueKey('camera-viewer-indicator'),
+        size: 13,
+        color: _kGold,
+      ),
+    );
+  }
+
   Widget _buildAvatar() {
     final r = _avatarRadius;
     final ringColor = _ringColor;
+    final avatarUrl = widget.avatarUrl?.trim();
+    final hasAvatar =
+        avatarUrl != null && avatarUrl.isNotEmpty && !_avatarLoadFailed;
 
     final avatar = CircleAvatar(
       radius: r,
       backgroundColor: _kSurfaceHigh,
-      backgroundImage:
-          (widget.avatarUrl?.isNotEmpty == true) ? NetworkImage(widget.avatarUrl!) : null,
-      child: (widget.avatarUrl == null || widget.avatarUrl!.isEmpty)
+      backgroundImage: hasAvatar ? NetworkImage(avatarUrl) : null,
+      onBackgroundImageError: hasAvatar
+          ? (error, stackTrace) {
+              if (mounted && !_avatarLoadFailed) {
+                setState(() => _avatarLoadFailed = true);
+              }
+            }
+          : null,
+      child: !hasAvatar
           ? Text(
-              widget.displayName.isEmpty ? '?' : widget.displayName[0].toUpperCase(),
+              widget.displayName.isEmpty
+                  ? '?'
+                  : widget.displayName[0].toUpperCase(),
               style: TextStyle(
                 color: Colors.white,
                 fontSize: r * 0.56,
@@ -288,7 +395,8 @@ class _RoomUserTileState extends State<RoomUserTile>
         child: Container(
           width: r * 0.65,
           height: r * 0.65,
-          decoration: const BoxDecoration(color: _kSurface, shape: BoxShape.circle),
+          decoration:
+              const BoxDecoration(color: _kSurface, shape: BoxShape.circle),
           child: Icon(
             widget.isMuted || !widget.isMicOn ? Icons.mic_off : Icons.mic,
             size: r * 0.40,
@@ -303,7 +411,8 @@ class _RoomUserTileState extends State<RoomUserTile>
           ? const BoxDecoration()
           : BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: ringColor, width: _isSpeaking ? 2.5 : 1.8),
+              border:
+                  Border.all(color: ringColor, width: _isSpeaking ? 2.5 : 1.8),
             ),
       child: Padding(
         padding: EdgeInsets.all(ringColor != null ? 2.0 : 0.0),
@@ -317,7 +426,8 @@ class _RoomUserTileState extends State<RoomUserTile>
     if (_isSpeaking) {
       return AnimatedBuilder(
         animation: _scaleAnim,
-        builder: (context, child) => Transform.scale(scale: _scaleAnim.value, child: child),
+        builder: (context, child) =>
+            Transform.scale(scale: _scaleAnim.value, child: child),
         child: decorated,
       );
     }

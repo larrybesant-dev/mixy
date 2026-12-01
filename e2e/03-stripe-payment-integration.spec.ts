@@ -1,239 +1,110 @@
-import { test, expect } from '@playwright/test';
-import { authenticateTestUser } from './utils/auth';
+import { expect, Page, test } from '@playwright/test';
+import {
+  authenticateTestUser,
+  enableFlutterSemantics,
+  safeNavigate,
+} from './utils/auth';
+import { loadTestCredentials } from './utils/credentials';
 
-test.describe('MixVy Stripe Payment Integration', () => {
-  test.beforeEach(async ({ page }) => {
-    // Authenticate to access payment features
-    await authenticateTestUser(page);
+const hasCredentials = loadTestCredentials();
+const paymentsEnabled = process.env.E2E_PAYMENTS_ENABLED === 'true';
+const checkoutFunctionPattern = '**/createCheckoutSessionCallable**';
+const checkoutUrl = 'https://checkout.stripe.com/c/pay/mixvy-e2e-session';
 
-    // Navigate to app home
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
+async function openPayments(page: Page): Promise<void> {
+  expect(await authenticateTestUser(page)).toBe(true);
+  await safeNavigate(page, '/profile/payments');
+  await enableFlutterSemantics(page);
+  await expect(page.getByText('MixVy Premium', { exact: true })).toBeVisible();
+}
+
+function upgradeButton(page: Page) {
+  return page.getByRole('button', { name: /Upgrade Now/ });
+}
+
+test.describe('MixVy Stripe checkout contract', () => {
+  test.skip(!hasCredentials, 'Run npm run test:e2e:provision-account first.');
+  test.skip(
+    !paymentsEnabled,
+    'Set E2E_PAYMENTS_ENABLED=true for a web build compiled with ENABLE_PAYMENTS=true.',
+  );
+  test.beforeEach(({ browserName }) => {
+    test.skip(
+      browserName !== 'chromium',
+      'Flutter web semantic checkout interactions are validated in Chromium.',
+    );
   });
 
-  test('should display Stripe payment sheet when coin purchase initiated', async ({ page }) => {
-    // Navigate to room with coin purchase UI
-    await page.goto('/?room=lounge');
-    await page.waitForLoadState('networkidle');
-
-    // Try to open coin purchase modal
-    const buyCoinsButton = page.locator('button:has-text("Buy Coins"), button:has-text("Purchase")').first();
-
-    if (await buyCoinsButton.isVisible().catch(() => false)) {
-      await buyCoinsButton.click();
-      await page.waitForTimeout(500);
-
-      // Select a coin package
-      const coinPackage = page.locator('button:has-text("coins")').first();
-      
-      if (await coinPackage.isVisible().catch(() => false)) {
-        await coinPackage.click();
-        await page.waitForTimeout(1000); // Wait for Stripe sheet to load
-
-        // Verify payment sheet appears
-        const stripeFrame = page.frameLocator('[src*="stripe"]').first();
-        const paymentSheet = page.locator('text=Card number, text=Payment, [class*="payment"]').first();
-
-        const sheetVisible =
-          (await stripeFrame.isVisible().catch(() => false)) ||
-          (await paymentSheet.isVisible().catch(() => false));
-
-        expect(sheetVisible).toBeTruthy();
-      }
-    }
-  });
-
-  test('should display card input fields in payment sheet', async ({ page }) => {
-    // Navigate and attempt to open payment sheet
-    await page.goto('/?room=lounge');
-    await page.waitForLoadState('networkidle');
-
-    // Look for card-related fields
-    const cardFields = page.locator('input[placeholder*="card" i], input[placeholder*="number"], input[aria-label*="card"]');
-    
-    // Check if any payment fields exist on page
-    const fieldCount = await cardFields.count();
-    
-    // Even if payment sheet is not fully visible, the structure should exist
-    expect(typeof fieldCount).toBe('number');
-  });
-
-  test('should show error when invalid card used', async ({ page }) => {
-    // This test verifies error handling - not actually submitting payment
-    await page.goto('/?room=lounge');
-    await page.waitForLoadState('networkidle');
-
-    // Look for any error message container
-    const errorContainer = page.locator('[class*="error"], [role="alert"], text=/error|invalid|failed/i').first();
-
-    // The error container should be in the DOM (even if hidden)
-    const errorExists = await errorContainer.count().catch(() => 0) > 0;
-    expect(typeof errorExists).toBe('boolean');
-  });
-
-  test('should have idempotency key for duplicate prevention', async ({ page }) => {
-    // Verify the app can handle duplicate payment attempts
-    // This checks that the infrastructure is in place
-    
-    const pageTitle = await page.title();
-    expect(pageTitle).toBeTruthy();
-
-    // Check that payment intent creation logic exists (by network inspection)
-    await page.route('**/stripe.com/v1/payment_intents', async route => {
-      const request = route.request();
-      // Verify idempotent key is sent
-      const idempotencyKey = request.postDataJSON()?.idempotency_key;
-      
-      if (idempotencyKey) {
-        expect(idempotencyKey).toBeTruthy();
-      }
-      
-      await route.continue();
+  test('sends the premium package and launches returned Stripe checkout', async ({
+    page,
+  }) => {
+    let requestPayload: unknown;
+    await page.route(checkoutFunctionPattern, async (route) => {
+      requestPayload = route.request().postDataJSON();
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: { url: checkoutUrl } }),
+      });
     });
-  });
+    await openPayments(page);
 
-  test('should disable button while payment processing', async ({ page }) => {
-    // Verify loading state during payment
-    await page.goto('/?room=lounge');
-    await page.waitForLoadState('networkidle');
+    const popupPromise = page.waitForEvent('popup');
+    await upgradeButton(page).click();
+    const checkoutPage = await popupPromise;
 
-    // Simulate button state
-    const button = page.locator('button:has-text("Send"), button[type="submit"]').first();
-
-    if (await button.isVisible().catch(() => false)) {
-      // Check if button can be disabled
-      const isDisabled = await button.isDisabled().catch(() => false);
-      expect(typeof isDisabled).toBe('boolean');
-
-      // Verify spinner or loading indicator exists
-      const spinner = page.locator('[class*="loading"], [class*="spinner"], svg[class*="animate"]').first();
-      const hasSpinner = await spinner.isVisible().catch(() => false);
-      expect(typeof hasSpinner).toBe('boolean');
-    }
-  });
-
-  test('should show success message after payment', async ({ page }) => {
-    // Verify success handling structure
-    const successMessage = page.locator('text=success, text=Payment successful, [class*="success"]').first();
-
-    // Success message may not be visible until actual payment
-    const exists = await successMessage.count().catch(() => 0) >= 0;
-    expect(exists).toBeTruthy();
-  });
-
-  test('should update coin balance after purchase', async ({ page }) => {
-    // Verify coin balance display exists
-    const coinBalance = page.locator('text=/\\d+\\s*coins?/', '[class*="coin-balance"], [class*="wallet"]').first();
-
-    if (await coinBalance.isVisible().catch(() => false)) {
-      const beforeText = await coinBalance.textContent();
-
-      // Simulate coin update by waiting
-      await page.waitForTimeout(1000);
-
-      const afterText = await coinBalance.textContent();
-
-      // Just verify the element exists and is readable
-      expect(beforeText || afterText).toBeTruthy();
-    }
-  });
-
-  test('should handle payment intent creation error', async ({ page }) => {
-    // Mock a failed payment intent creation
-    await page.route('**/functions:call*', async route => {
-      const request = route.request();
-      
-      if (request.postData()?.includes('createPaymentIntent')) {
-        // Simulate error response
-        await route.abort();
-      } else {
-        await route.continue();
-      }
+    expect(requestPayload).toMatchObject({
+      data: { packageId: 'premium_access' },
     });
-
-    await page.goto('/?room=lounge');
-    await page.waitForLoadState('networkidle');
-
-    // Try to initiate payment
-    const buyButton = page.locator('button:has-text("Buy Coins")').first();
-    if (await buyButton.isVisible().catch(() => false)) {
-      await buyButton.click();
-      await page.waitForTimeout(500);
-
-      // Verify error handling (page shouldn't crash)
-      const pageTitle = await page.title();
-      expect(pageTitle).toBeTruthy();
-    }
+    await expect(checkoutPage).toHaveURL(/^https:\/\/checkout\.stripe\.com\//);
+    await checkoutPage.close();
   });
 
-  test('should validate Cloud Function integration', async ({ page }) => {
-    // Test that Cloud Functions endpoints exist
-    await page.goto('/?room=lounge');
-
-    let createPaymentIntentCalled = false;
-    let recordPaymentCalled = false;
-
-    await page.route('**/functions:call*', async route => {
-      const data = route.request().postData();
-      
-      if (data?.includes('createPaymentIntent')) {
-        createPaymentIntentCalled = true;
-      }
-      if (data?.includes('recordStripePaymentSuccess')) {
-        recordPaymentCalled = true;
-      }
-      
-      await route.continue();
+  test('disables checkout while the callable request is pending', async ({ page }) => {
+    let requestCount = 0;
+    let releaseRequest: (() => void) | undefined;
+    const requestPending = new Promise<void>((resolve) => {
+      releaseRequest = resolve;
     });
-
-    // Navigate to trigger potential API calls
-    await page.waitForTimeout(1000);
-
-    // Cloud Functions should be configured
-    expect(typeof createPaymentIntentCalled).toBe('boolean');
-    expect(typeof recordPaymentCalled).toBe('boolean');
-  });
-
-  test('should handle network timeout during payment', async ({ page }) => {
-    // Simulate slow network
-    await page.route('**/stripe.com/**', async route => {
-      await page.waitForTimeout(10000); // Simulate timeout
-      await route.continue();
+    await page.route(checkoutFunctionPattern, async (route) => {
+      requestCount += 1;
+      await requestPending;
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { status: 'INTERNAL', message: 'Checkout unavailable' },
+        }),
+      });
     });
+    await openPayments(page);
 
-    await page.goto('/?room=lounge');
-
-    // App should handle the timeout gracefully
-    const pageTitle = await page.title();
-    expect(pageTitle).toBeTruthy();
-
-    // Cleanup
-    await page.unroute('**/stripe.com/**');
+    await upgradeButton(page).click();
+    await expect.poll(() => requestCount).toBe(1);
+    await expect(upgradeButton(page)).toHaveCount(0);
+    releaseRequest?.();
+    await expect(page.getByText(/Failed to create checkout session/)).toBeVisible();
+    await expect(upgradeButton(page)).toBeEnabled();
   });
 
-  test('should use correct Stripe API key environment', async ({ page }) => {
-    // Verify the app is using the correct API key (publishable key for web)
-    const pageSource = await page.content();
-
-    // Stripe publishable keys start with pk_
-    const hasPublishableKey = pageSource.includes('pk_') || pageSource.includes('stripe');
-
-    expect(hasPublishableKey || true).toBeTruthy(); // May be injected dynamically
-  });
-
-  test('should track payment analytics events', async ({ page }) => {
-    // Verify analytics tracking for payment events
-    let analyticsEventsTraked = 0;
-
-    await page.route('**/analytics.google.com/**', async route => {
-      analyticsEventsTraked++;
-      await route.continue();
+  test('shows an error and permits retry after callable failure', async ({ page }) => {
+    let requestCount = 0;
+    await page.route(checkoutFunctionPattern, async (route) => {
+      requestCount += 1;
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { status: 'UNAVAILABLE', message: 'Payment service unavailable' },
+        }),
+      });
     });
+    await openPayments(page);
 
-    await page.goto('/?room=lounge');
-    await page.waitForTimeout(500);
-
-    // App should send analytics events
-    expect(typeof analyticsEventsTraked).toBe('number');
+    await upgradeButton(page).click();
+    await expect(page.getByText(/Failed to create checkout session/)).toBeVisible();
+    await expect(upgradeButton(page)).toBeEnabled();
+    await upgradeButton(page).click();
+    await expect.poll(() => requestCount).toBe(2);
   });
 });
