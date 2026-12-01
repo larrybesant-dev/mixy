@@ -24,28 +24,35 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
  * input/button locators are used against the app.
  */
 export async function enableFlutterSemantics(page: Page): Promise<void> {
-  try {
+  const semanticsNodes = page.locator('flt-semantics, [flt-semantics]');
+  const deadline = Date.now() + 15000;
+
+  while (Date.now() < deadline) {
+    if (await semanticsNodes.count()) {
+      return;
+    }
+
     const accessibilityButton = page.getByRole('button', {
       name: 'Enable accessibility',
     });
     if (await accessibilityButton.count()) {
-      await accessibilityButton.evaluate((element) => {
+      await accessibilityButton.first().evaluate((element) => {
         (element as HTMLElement).click();
       });
     } else {
       const semanticsPlaceholder = page.locator('flt-semantics-placeholder');
       if (await semanticsPlaceholder.count()) {
-        await semanticsPlaceholder.evaluate((element) => {
+        await semanticsPlaceholder.first().evaluate((element) => {
           (element as HTMLElement).click();
         });
       } else {
         await page.keyboard.press('Tab');
       }
     }
-    await page.waitForTimeout(500);
-  } catch {
-    // Semantics may already be enabled, or the placeholder may not be present yet - ignore.
+    await page.waitForTimeout(250);
   }
+
+  throw new Error('Flutter semantics did not activate within 15000ms');
 }
 
 export async function waitForAppReady(page: Page): Promise<void> {
@@ -53,16 +60,34 @@ export async function waitForAppReady(page: Page): Promise<void> {
   await expect(page.locator('body')).toBeVisible({ timeout: 30000 });
   await expect
     .poll(
-      async () =>
-        await page
-          .locator('flt-semantics-placeholder, flt-semantics, flt-glass-pane, flutter-view, canvas, button, [role="button"], input')
-          .count(),
+      async () => {
+        const contractReady = await page.evaluate(() => {
+          const raw = window.sessionStorage.getItem('startupAppReadyContract');
+          if (!raw) return false;
+          try {
+            const contract = JSON.parse(raw);
+            return contract?.contractVersion === 'mixvy.startup.app_ready.v1' &&
+              contract?.ready === true;
+          } catch {
+            return false;
+          }
+        });
+        if (contractReady) return true;
+
+        const semanticsMarkerCount = await page
+          .locator('flt-semantics-placeholder, flt-semantics, [flt-semantics]')
+          .count();
+        const accessibilityButtonCount = await page
+          .getByRole('button', { name: 'Enable accessibility' })
+          .count();
+        return semanticsMarkerCount > 0 || accessibilityButtonCount > 0;
+      },
       {
-        timeout: 30000,
-        message: 'Expected app readiness markers to be present'
+        timeout: 45000,
+        message: 'Expected the app readiness contract or Flutter accessibility marker'
       }
     )
-    .toBeGreaterThan(0);
+    .toBe(true);
 }
 
 async function assertMixvyAppEndpoint(page: Page): Promise<void> {
