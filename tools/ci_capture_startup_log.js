@@ -1,6 +1,6 @@
-const fs = require('fs/promises');
-const path = require('path');
-const { chromium } = require('playwright');
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { chromium } from 'playwright';
 
 const APP_URL = process.env.STARTUP_APP_URL || 'http://127.0.0.1:9090/';
 const OUTPUT_PATH = process.env.STARTUP_LOG_PATH || 'tools/reports/startup_timeline.log';
@@ -99,8 +99,8 @@ async function main() {
           if (!parsed || parsed.ready !== true || !parsed.checkpoints) return false;
           return requiredCheckpoints.every((cp) => typeof parsed.checkpoints[cp] === 'string');
         },
-        { timeout: APP_READY_TIMEOUT_MS },
         { key: APP_READY_CONTRACT_KEY, requiredCheckpoints: REQUIRED },
+        { timeout: APP_READY_TIMEOUT_MS },
       );
     } catch (error) {
       failureReason = 'app_contract_failure';
