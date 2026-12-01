@@ -31,6 +31,36 @@ class _StubPresenceController extends PresenceController {
 }
 
 void main() {
+  test('chat auto-scrolls on initial load', () {
+    expect(
+      shouldAutoScrollRoomChat(
+        isInitialLoad: true,
+        pixels: 0,
+        maxScrollExtent: 1000,
+      ),
+      isTrue,
+    );
+  });
+
+  test('chat auto-scrolls only when already near the bottom', () {
+    expect(
+      shouldAutoScrollRoomChat(
+        isInitialLoad: false,
+        pixels: 925,
+        maxScrollExtent: 1000,
+      ),
+      isTrue,
+    );
+    expect(
+      shouldAutoScrollRoomChat(
+        isInitialLoad: false,
+        pixels: 850,
+        maxScrollExtent: 1000,
+      ),
+      isFalse,
+    );
+  });
+
   testWidgets('room artwork fills the live stage behind a dark overlay', (
     WidgetTester tester,
   ) async {

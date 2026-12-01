@@ -4,21 +4,11 @@ import { safeNavigate } from './utils/auth';
 async function waitForAppReady(page: import('@playwright/test').Page) {
   await page.waitForLoadState('domcontentloaded');
   await expect(page.locator('body')).toBeVisible({ timeout: 30000 });
-  await expect
-    .poll(
-      async () => {
-        const markerCount = await page
-          .locator('flt-semantics-placeholder, flt-glass-pane, flutter-view, canvas, [flt-semantics], button, [role="button"], input')
-          .count();
-        const fallbackReady = await page.evaluate(() => !!document.body && document.readyState !== 'loading');
-        return markerCount > 0 || fallbackReady;
-      },
-      {
-        timeout: 30000,
-        message: 'Expected app readiness markers or a loaded document'
-      }
-    )
-    .toBeTruthy();
+  await expect(
+    page
+      .locator('flt-semantics-placeholder:visible, flt-glass-pane:visible, flutter-view:visible, canvas:visible, [flt-semantics]:visible')
+      .first(),
+  ).toBeVisible({ timeout: 30000 });
 }
 
 test.describe('MixVy Responsive Design & Mobile UX', () => {
@@ -223,35 +213,34 @@ test.describe('MixVy Responsive Design & Mobile UX', () => {
       await safeNavigate(page, '/?room=lounge');
 
       const giftButton = page.locator('button:has-text("Gift")').first();
-      if (await giftButton.isVisible().catch(() => false)) {
-        await giftButton.click();
-        await page.waitForTimeout(500);
-
-        // Check if items are scrollable or paginated
-        const items = page.locator('[class*="item"], button[class*="option"]');
-        const itemCount = await items.count();
-
-        // Mobile UI should handle many items gracefully
-        expect(typeof itemCount).toBe('number');
+      if (!(await giftButton.isVisible().catch(() => false))) {
+        test.skip(true, 'Gift controls are unavailable for this auth state.');
       }
+      await giftButton.click();
+
+      const items = page.locator('[class*="item"], button[class*="option"]');
+      await expect(items.first()).toBeVisible({ timeout: 5000 });
+      const itemBox = await items.first().boundingBox();
+      expect(itemBox).not.toBeNull();
+      expect(itemBox!.width).toBeGreaterThan(0);
+      expect(itemBox!.height).toBeGreaterThan(0);
     });
 
     test('should display price in affordable increments on mobile', async ({ page }) => {
       await safeNavigate(page, '/?room=lounge');
 
       const buyButton = page.locator('button:has-text("Buy Coins")').first();
-      if (await buyButton.isVisible().catch(() => false)) {
-        await buyButton.click();
-        await page.waitForTimeout(500);
-
-        // Prices should be visible and readable
-        const prices = page.locator('text=\\$').first();
-        
-        if (await prices.isVisible().catch(() => false)) {
-          const text = await prices.textContent();
-          expect(text).toBeTruthy();
-        }
+      if (!(await buyButton.isVisible().catch(() => false))) {
+        test.skip(true, 'Coin purchase controls are unavailable for this auth state.');
       }
+      await buyButton.click();
+
+      const price = page.locator('text=/\\$\\d+(\\.\\d{2})?/').first();
+      await expect(price).toBeVisible({ timeout: 5000 });
+      await expect(price).toHaveText(/\$\d+(\.\d{2})?/);
+      const priceBox = await price.boundingBox();
+      expect(priceBox).not.toBeNull();
+      expect(priceBox!.x + priceBox!.width).toBeLessThanOrEqual(375);
     });
   });
 
@@ -261,11 +250,14 @@ test.describe('MixVy Responsive Design & Mobile UX', () => {
       await safeNavigate(page, '/');
       await waitForAppReady(page);
 
-      // Page should still be functional
-      const buttons = page.locator('button');
-      const buttonCount = await buttons.count();
-
-      expect(buttonCount).toBeGreaterThanOrEqual(0);
+      const appSurface = page
+        .locator('flt-glass-pane, flutter-view, canvas')
+        .first();
+      await expect(appSurface).toBeVisible();
+      const appBox = await appSurface.boundingBox();
+      expect(appBox).not.toBeNull();
+      expect(appBox!.width).toBeLessThanOrEqual(280);
+      expect(appBox!.height).toBeGreaterThan(0);
 
       // No horizontal scroll
       const overflow = await page.evaluate(() => {
@@ -281,6 +273,7 @@ test.describe('MixVy Responsive Design & Mobile UX', () => {
       // Start in portrait
       await page.setViewportSize({ width: 375, height: 812 });
       await safeNavigate(page, '/');
+      await waitForAppReady(page);
 
       const portraitHeight = await page.evaluate(() => window.innerHeight);
 
@@ -293,11 +286,14 @@ test.describe('MixVy Responsive Design & Mobile UX', () => {
       // Height should change after rotation
       expect(landscapeHeight).not.toBe(portraitHeight);
 
-      // Page should still be functional
-      const buttons = page.locator('button');
-      const buttonCount = await buttons.count();
-
-      expect(buttonCount).toBeGreaterThanOrEqual(0);
+      const appSurface = page
+        .locator('flt-glass-pane, flutter-view, canvas')
+        .first();
+      await expect(appSurface).toBeVisible();
+      const appBox = await appSurface.boundingBox();
+      expect(appBox).not.toBeNull();
+      expect(appBox!.width).toBeLessThanOrEqual(812);
+      expect(appBox!.height).toBeLessThanOrEqual(375);
     });
   });
 });

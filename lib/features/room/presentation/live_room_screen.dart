@@ -54,6 +54,17 @@ import '../../../widgets/gift_picker_sheet.dart';
 const int liveRoomDefaultGridSlotCount = 4;
 const double liveRoomDesktopChatWidth = 280;
 const double liveRoomDesktopRosterWidth = 184;
+const double liveRoomChatAutoScrollThreshold = 100;
+
+@visibleForTesting
+bool shouldAutoScrollRoomChat({
+  required bool isInitialLoad,
+  required double pixels,
+  required double maxScrollExtent,
+}) {
+  return isInitialLoad ||
+      maxScrollExtent - pixels <= liveRoomChatAutoScrollThreshold;
+}
 
 class RoomStageBackground extends StatelessWidget {
   const RoomStageBackground({
@@ -417,6 +428,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   String? _whisperTargetName;
   _RoomChatFeed? _chatEntriesFeed;
   String? _chatEntriesStreamUserId;
+  bool _hasLoadedChatMessages = false;
   double _micOutputVolume = 1.0;
   double _sharedAudioOutputVolume = 1.0;
   bool _isRoomSoundMuted = false;
@@ -540,6 +552,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       unawaited(_chatEntriesFeed?.close());
       _chatEntriesFeed = null;
       _chatEntriesStreamUserId = null;
+      _hasLoadedChatMessages = false;
       _camViewRequestDialogOpen = false;
     }
   }
@@ -1547,6 +1560,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     if (_chatEntriesFeed == null || _chatEntriesStreamUserId != userId) {
       unawaited(_chatEntriesFeed?.close());
       _chatEntriesStreamUserId = userId;
+      _hasLoadedChatMessages = false;
       _chatEntriesFeed = _RoomChatFeed(
         firestore: firestore,
         roomId: widget.roomId,
@@ -3874,16 +3888,26 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
               }
 
               final messages = snapshot.data!;
+              final position = scrollController.hasClients
+                  ? scrollController.position
+                  : null;
+              final shouldAutoScroll = shouldAutoScrollRoomChat(
+                isInitialLoad: !_hasLoadedChatMessages,
+                pixels: position?.pixels ?? 0,
+                maxScrollExtent: position?.maxScrollExtent ?? 0,
+              );
+              _hasLoadedChatMessages = true;
 
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (scrollController.hasClients) {
+              if (shouldAutoScroll) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!mounted || !scrollController.hasClients) return;
                   scrollController.animateTo(
                     scrollController.position.maxScrollExtent,
                     duration: const Duration(milliseconds: 300),
                     curve: Curves.easeOut,
                   );
-                }
-              });
+                });
+              }
 
               return ListView.builder(
                 controller: scrollController,

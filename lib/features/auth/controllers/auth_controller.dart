@@ -12,6 +12,7 @@ import '../../../core/telemetry/app_telemetry.dart';
 import '../../../core/telemetry/launch_monitoring.dart';
 import '../../../presentation/screens/google_sign_in_helper.dart';
 import '../../../presentation/screens/apple_sign_in_helper.dart';
+import '../../../services/auth_persistence_service.dart';
 import '../../../services/push_messaging_service.dart';
 import '../../../services/schema_mutation_service.dart';
 import '../../../observability/system_event_bus.dart';
@@ -403,18 +404,7 @@ class AuthController extends Notifier<AuthState> {
       return;
     }
 
-    try {
-      await _auth.setPersistence(Persistence.LOCAL);
-    } on FirebaseAuthException catch (e, st) {
-      _logAuthException(e, st, context: 'set-persistence');
-    } catch (e, st) {
-      developer.log(
-        'Failed to configure web auth persistence',
-        name: 'AuthController',
-        error: e,
-        stackTrace: st,
-      );
-    }
+    await FirebaseAuthPersistenceService(_auth).configure();
   }
 
   Future<void> _repairInvalidCachedSession() async {
@@ -713,6 +703,8 @@ class AuthController extends Notifier<AuthState> {
         return 'Too many login attempts. Try again later';
       case 'account-exists-with-different-credential':
         return 'Account exists with another sign-in method. Try a different provider.';
+      case 'operation-not-supported-in-this-environment':
+        return 'OAuth sign-in is not available in embedded browser previews. Open MixVy in a standard browser window and try again.';
       case 'popup-blocked':
       case 'popup-closed-by-user':
       case 'web-context-cancelled':

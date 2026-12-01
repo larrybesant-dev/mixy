@@ -43,42 +43,40 @@ void main() {
     );
   });
 
-  test('production deploy uses the validated main revision', () {
+  test('production deploy requires every release gate', () {
     final workflow = File('.github/workflows/deploy_firebase_hosting.yaml')
         .readAsStringSync();
+    final releaseGatesJob = _jobBody(workflow, 'production_release_gates');
     final productionJob = _jobBody(workflow, 'build_and_deploy_production');
+
+    expect(
+      _jobCondition(releaseGatesJob),
+      "(github.event_name == 'push' && github.ref == 'refs/heads/main') || "
+      "(github.event_name == 'workflow_dispatch' && inputs.target == 'production')",
+    );
+    expect(
+      releaseGatesJob,
+      contains('bash tools/run_release_gate.sh tier0'),
+    );
+    expect(
+      releaseGatesJob,
+      contains('bash tools/run_release_gate.sh tier1'),
+    );
+    expect(releaseGatesJob, contains('npm --prefix functions run lint'));
+    expect(releaseGatesJob, contains('npm --prefix functions test'));
+    expect(
+      releaseGatesJob,
+      contains('npm --prefix functions run test:rules'),
+    );
+    expect(
+      releaseGatesJob,
+      contains('dart run tool/firestore_stream_ci_linter.dart'),
+    );
+    expect(productionJob, contains('needs: production_release_gates'));
     expect(
       _jobCondition(productionJob),
-      "(github.event_name == 'workflow_dispatch' && inputs.target == 'production') || "
-      "(github.event_name == 'workflow_run' && "
-      "github.event.workflow_run.conclusion == 'success' && "
-      "github.event.workflow_run.head_branch == 'main' && "
-      "(github.event.workflow_run.event == 'push' || "
-      "github.event.workflow_run.event == 'workflow_dispatch'))",
-    );
-
-    final validationStart =
-        productionJob.indexOf('name: Require validated revision');
-    final checkoutStart = productionJob.indexOf('name: Checkout Code');
-    expect(validationStart, greaterThanOrEqualTo(0));
-    expect(checkoutStart, greaterThan(validationStart));
-    final validationStep =
-        productionJob.substring(validationStart, checkoutStart);
-    expect(
-      validationStep,
-      contains(r'VALIDATED_SHA: ${{ github.event.workflow_run.head_sha }}'),
-    );
-    expect(
-      validationStep,
-      contains(r'if [[ ! "$VALIDATED_SHA" =~ ^[0-9a-f]{40}$ ]]; then'),
-    );
-    expect(validationStep, contains('exit 1'));
-    expect(
-      productionJob,
-      contains(
-        r"ref: ${{ github.event_name == 'workflow_run' && "
-        r"github.event.workflow_run.head_sha || github.sha }}",
-      ),
+      "(github.event_name == 'push' && github.ref == 'refs/heads/main') || "
+      "(github.event_name == 'workflow_dispatch' && inputs.target == 'production')",
     );
   });
 }
