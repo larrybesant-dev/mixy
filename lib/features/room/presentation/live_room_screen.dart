@@ -4359,10 +4359,14 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   BorderSide(color: VelvetNoir.primary.withValues(alpha: 0.2))),
         ),
         child: compact
-            ? SingleChildScrollView(
+            // Wrapped rows stay inside the width; the height cap keeps chat
+            // visible on short phones, so extra rows scroll vertically.
+            ? KeyedSubtree(
                 key: const ValueKey('mobile-room-controls'),
-                scrollDirection: Axis.horizontal,
-                child: controlList,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 128),
+                  child: SingleChildScrollView(child: controlList),
+                ),
               )
             : controlList,
       ),

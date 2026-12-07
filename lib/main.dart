@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -42,6 +43,9 @@ Future<void> main() async {
 
   if (kIsWeb) {
     setUrlStrategy(PathUrlStrategy());
+    // Exposes the semantics tree up front so accessible selectors work
+    // without the manual "Enable accessibility" click.
+    SemanticsBinding.instance.ensureSemantics();
   }
 
   // Initialize Firebase native platform bindings cleanly BEFORE layout initialization

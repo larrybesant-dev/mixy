@@ -467,6 +467,8 @@ class WebRtcRoomService extends RtcRoomService
     bool publishMicrophoneTrackOnJoin = false,
   }) async {
     _log('Joining room signaling: $channelName as $uid');
+    // Web skips initialize() in the provider, so fetch TURN/STUN servers here.
+    await initializeProductionNetworking();
     _currentChannelId = channelName;
 /* Unused: /* Deprecated/Unused:     _localUid = uid; */ */
     _isJoinedChannel = true;

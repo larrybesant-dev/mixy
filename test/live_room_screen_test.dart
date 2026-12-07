@@ -356,6 +356,16 @@ void main() {
     final chatInput = find.byKey(const ValueKey('room-chat-input'));
     expect(chatInput, findsOneWidget);
     expect(find.byKey(const ValueKey('mobile-room-controls')), findsOneWidget);
+    final controlButtons = find.descendant(
+      of: find.byKey(const ValueKey('mobile-room-controls')),
+      matching: find.byType(FilledButton),
+    );
+    expect(controlButtons, findsWidgets);
+    for (var i = 0; i < controlButtons.evaluate().length; i++) {
+      final rect = tester.getRect(controlButtons.at(i));
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(390));
+    }
     expect(
         find.byKey(const ValueKey('mobile-room-panel-tabs')), findsOneWidget);
     expect(tester.getRect(chatInput).height, greaterThan(0));
