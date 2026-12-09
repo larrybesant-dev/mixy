@@ -84,7 +84,7 @@ async function assertMixvyAppEndpoint(page: Page): Promise<void> {
   }
 
   const authControls = page.locator(
-    'input[aria-label*="mail" i], input[type="email"], input[aria-label*="password" i], input[type="password"]',
+    'input[aria-label*="mail" i]:visible, input[type="email"]:visible, input[aria-label*="password" i]:visible, input[type="password"]:visible',
   );
   const hasAuthControls = await expect
     .poll(async () => {
@@ -123,21 +123,28 @@ export async function authenticateTestUser(page: Page): Promise<boolean> {
     await assertMixvyAppEndpoint(page);
 
     // Method 1: Try standard email/password form
-    const authSuccess = await withTimeout(
-      tryEmailPasswordAuth(page, testEmail, testPassword),
-      AUTH_STEP_TIMEOUT_MS,
-      'email/password authentication'
-    ).catch((error) => {
-      console.warn(
-        `Email/password authentication timed out: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-      return false;
-    });
-    if (authSuccess) {
-      console.log('✓ Authenticated via email/password form');
-      return true;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const authSuccess = await withTimeout(
+        tryEmailPasswordAuth(page, testEmail, testPassword),
+        AUTH_STEP_TIMEOUT_MS,
+        'email/password authentication'
+      ).catch((error) => {
+        console.warn(
+          `Email/password authentication timed out: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+        return false;
+      });
+      if (authSuccess) {
+        console.log('✓ Authenticated via email/password form');
+        return true;
+      }
+      if (attempt === 1) {
+        await page.goto('/auth', { waitUntil: 'domcontentloaded' });
+        await page.waitForTimeout(1000);
+        await assertMixvyAppEndpoint(page);
+      }
     }
 
     if (authRequired) {
@@ -180,7 +187,7 @@ async function tryEmailPasswordAuth(page: Page, email: string, password: string)
     // Real DOM attributes (verified against the live app): type="text" with an
     // empty placeholder, identified via aria-label instead (e.g. "Email address").
     const emailInput = page.locator(
-      'input[aria-label*="mail" i], input[type="email"], input[placeholder*="mail" i]'
+      'input[aria-label*="mail" i]:visible, input[type="email"]:visible, input[placeholder*="mail" i]:visible'
     ).first();
 
     if ((await emailInput.count()) === 0) {
@@ -191,21 +198,16 @@ async function tryEmailPasswordAuth(page: Page, email: string, password: string)
     await page.waitForTimeout(500);
 
     // Find and fill password field
-    const passwordInput = page
-      .getByRole('textbox', { name: /^Password$/i })
-      .or(
-        page.locator(
-          'input[aria-label="Password" i], input[type="password"], input[placeholder*="password" i]',
-        ),
-      )
-      .first();
+    const passwordInput = page.locator(
+      'input[aria-label="Password" i]:visible, input[type="password"]:visible, input[placeholder*="password" i]:visible',
+    ).first();
     await enterFlutterText(passwordInput, password);
     await page.waitForTimeout(500);
 
     // Find and click login button
-    const loginButton = page.getByRole('button', {
-      name: /^(sign in|log in|login)$/i,
-    }).first();
+    const loginButton = page.locator(
+      '[role="button"]:visible, button:visible',
+    ).filter({ hasText: /^(sign in|log in|login)$/i }).first();
     await loginButton.click();
 
     // Verify auth success: the modern Firebase JS SDK (firebase_auth v6+) persists
