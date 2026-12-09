@@ -40,7 +40,7 @@ class PrimaryNavigationShell extends StatelessWidget {
 
   static const _items = <({IconData icon, String label})>[
     (icon: Icons.home_rounded, label: 'Home'),
-    (icon: Icons.forum_rounded, label: 'Messages'),
+    (icon: Icons.forum_rounded, label: 'Inbox'),
     (icon: Icons.groups_rounded, label: 'Rooms'),
     (icon: Icons.favorite_rounded, label: 'Dating'),
     (icon: Icons.account_circle_rounded, label: 'Profile'),
@@ -133,7 +133,7 @@ class PrimaryNavigationShell extends StatelessWidget {
                             ..._items.take(_friendsDesktopIndex),
                             (
                               icon: Icons.forum_outlined,
-                              label: 'Messenger',
+                              label: 'Quick Chat',
                             ),
                             (
                               icon: Icons.person_search_outlined,

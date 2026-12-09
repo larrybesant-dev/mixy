@@ -72,32 +72,46 @@ class _RoomListViewState extends ConsumerState<RoomListView> {
     return CustomScrollView(
       key: PageStorageKey('rooms_scroll_position_${widget.category}'),
       slivers: [
-        SliverToBoxAdapter(
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(8, 52, 16, 16),
-            decoration: const BoxDecoration(
+        SliverAppBar(
+          pinned: true,
+          automaticallyImplyLeading: false,
+          toolbarHeight: 64,
+          backgroundColor: VelvetNoir.surface,
+          surfaceTintColor: Colors.transparent,
+          titleSpacing: 8,
+          title: Row(
+            children: [
+              IconButton(
+                tooltip: 'Back to room categories',
+                icon: const Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  color: VelvetNoir.onSurface,
+                  size: 20,
+                ),
+                onPressed: widget.onBack,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  widget.categoryLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.playfairDisplay(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    color: VelvetNoir.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          flexibleSpace: const DecoratedBox(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [Color(0xFF1B1216), VelvetNoir.surface],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
-            ),
-            child: Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                      color: VelvetNoir.onSurface, size: 20),
-                  onPressed: widget.onBack,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  widget.categoryLabel,
-                  style: GoogleFonts.playfairDisplay(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: VelvetNoir.onSurface),
-                ),
-              ],
             ),
           ),
         ),
@@ -249,7 +263,6 @@ class _RoomListViewState extends ConsumerState<RoomListView> {
                     delegate: SliverChildBuilderDelegate(
                       (ctx, i) => LiveRoomCard(
                         key: ValueKey(rooms[i].id),
-                        featured: i == 0,
                         room: rooms[i],
                         onTap: () => context.go('/room/${rooms[i].id}'),
                       ),
@@ -257,7 +270,7 @@ class _RoomListViewState extends ConsumerState<RoomListView> {
                     ),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: cols,
-                      childAspectRatio: 1.15,
+                      mainAxisExtent: 188,
                       crossAxisSpacing: 12,
                       mainAxisSpacing: 12,
                     ),
@@ -313,7 +326,7 @@ class RoomBrowserLoadingSliver extends StatelessWidget {
             ),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: cols,
-              childAspectRatio: 1.15,
+              mainAxisExtent: 188,
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
             ),

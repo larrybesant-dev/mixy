@@ -21,6 +21,8 @@ bool hasRenderableVideoTrack(MediaStream? stream) {
       true;
 }
 
+typedef TurnIceServerLoader = Future<List<Map<String, dynamic>>> Function();
+
 /// WebRtcRoomService
 ///
 /// The production-hardened engine for MixVy's real-time communication.
@@ -38,11 +40,13 @@ class WebRtcRoomService extends RtcRoomService
     required StreamLifecycleManager streamLifecycleManager,
     int maxMeshPeers = 6,
     List<Map<String, dynamic>>? iceServers,
+    TurnIceServerLoader? turnIceServerLoader,
     WebRtcLatencyTracker? latencyTracker,
   })  : _firestore = firestore,
         _localUserId = localUserId,
         _connectionId = const Uuid().v4(),
         _latencyTracker = latencyTracker ?? WebRtcLatencyTracker(),
+        _turnIceServerLoader = turnIceServerLoader,
         _productionIceServers = iceServers {
     assert(() {
       _registerFirestoreContractSignals();
@@ -131,6 +135,11 @@ class WebRtcRoomService extends RtcRoomService
 
   // Production ICE Servers
   List<Map<String, dynamic>>? _productionIceServers;
+  final TurnIceServerLoader? _turnIceServerLoader;
+  bool _isTurnFallbackActive = false;
+  String? _connectionWarning;
+  static const String _turnFallbackWarning =
+      'TURN relay unavailable. Connections may fail on restrictive networks.';
 
   // Fallback STUN servers for local development
   static final List<Map<String, dynamic>> _defaultIceServers = [
@@ -150,39 +159,72 @@ class WebRtcRoomService extends RtcRoomService
   RtcConnectionState _connectionState = RtcConnectionState.idle;
   int _reconnectAttemptCount = 0;
 
+  @override
+  bool get isTurnFallbackActive => _isTurnFallbackActive;
+
+  @override
+  String? get connectionWarning => _connectionWarning;
+
+  Future<List<Map<String, dynamic>>> _fetchTurnIceServers() async {
+    final callable =
+        FirebaseFunctions.instance.httpsCallable('generateTurnCredentials');
+    final result = await callable
+        .call<Map<String, dynamic>>()
+        .timeout(const Duration(seconds: 10));
+    final raw = result.data['iceServers'];
+    if (raw is! List) return const <Map<String, dynamic>>[];
+    return raw
+        .whereType<Map<dynamic, dynamic>>()
+        .map((entry) => entry.map((key, value) => MapEntry('$key', value)))
+        .toList(growable: false);
+  }
+
+  void _activateTurnFallback({
+    required String reason,
+    Object? error,
+  }) {
+    _isTurnFallbackActive = true;
+    _connectionWarning = _turnFallbackWarning;
+    logWarning(
+      'TURN credential retrieval failed; STUN-only fallback is active.',
+      metadata: {
+        'code': 'turn_fallback_active',
+        'reason': reason,
+        if (error != null) 'errorType': error.runtimeType.toString(),
+      },
+    );
+  }
+
   /// Production Initializer: Fetches TURN credentials via Cloud Function (security: prevents secret key exposure).
   /// Sprint 2 C-2 Fix: Moved from client-side HTTP to Cloud Function
   Future<void> initializeProductionNetworking() async {
     if (_productionIceServers != null && _productionIceServers!.isNotEmpty) {
+      _isTurnFallbackActive = false;
+      _connectionWarning = null;
       _log('✅ ICE servers already provided.');
       return;
     }
 
     developer.Timeline.startSync('MixVy:WebRTC:FetchTurnCredentials');
     try {
-      // Call Cloud Function to fetch TURN credentials securely (secret key never leaves backend)
-      final callable =
-          FirebaseFunctions.instance.httpsCallable('generateTurnCredentials');
-      final result = await callable
-          .call<Map<String, dynamic>>()
-          .timeout(const Duration(seconds: 10));
-      developer.Timeline.finishSync();
-
-      final raw = result.data['iceServers'];
-      if (raw is List && raw.isNotEmpty) {
-        _productionIceServers = raw
-            .whereType<Map<dynamic, dynamic>>()
-            .map((entry) => entry.map((k, v) => MapEntry(k.toString(), v)))
-            .toList(growable: false);
+      final iceServers = await (_turnIceServerLoader ?? _fetchTurnIceServers)();
+      if (iceServers.isNotEmpty) {
+        _productionIceServers = iceServers;
+        _isTurnFallbackActive = false;
+        _connectionWarning = null;
         _log(
             '✅ Production ICE servers initialized via Cloud Function (secure)');
         return;
       }
-    } catch (e) {
-      _log(
-          '[WebRTC][WARN] Cloud Function error during TURN fetch: $e. Falling back to STUN.');
+      _activateTurnFallback(reason: 'empty_ice_server_response');
+    } catch (error) {
+      _activateTurnFallback(
+        reason: 'credential_request_failed',
+        error: error,
+      );
     } finally {
-      if (_productionIceServers == null) {
+      developer.Timeline.finishSync();
+      if (_isTurnFallbackActive) {
         _log('[WebRTC] Initialized with STUN fallback topology.');
       }
     }

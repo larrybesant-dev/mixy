@@ -4,6 +4,27 @@ import 'dart:math';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 
+const Duration _presenceSessionFreshness = Duration(minutes: 5);
+
+bool _isFreshOnlinePresenceSession(Object? value, int nowMillis) {
+  if (value is! Map || value['online'] != true) return false;
+  final lastSeen = value['last_seen'];
+  if (lastSeen is! num || !lastSeen.isFinite) return false;
+  return nowMillis - lastSeen.toInt() <=
+      _presenceSessionFreshness.inMilliseconds;
+}
+
+@visibleForTesting
+bool hasFreshOnlinePresenceSession(
+  Object? sessions, {
+  required int nowMillis,
+}) {
+  if (sessions is! Map) return false;
+  return sessions.values.any(
+    (value) => _isFreshOnlinePresenceSession(value, nowMillis),
+  );
+}
+
 /// Manages per-session presence in Firebase Realtime Database.
 ///
 /// RTDB is the ONLY Firebase product with a reliable server-side
@@ -169,18 +190,13 @@ class RtdbPresenceService {
     try {
       final ref = _sessionsRef(userId);
       if (ref == null) return Stream.value(false);
-      return ref.onValue
-          .map((event) {
-            final raw = event.snapshot.value;
-            if (raw is! Map) return false;
-            for (final value in raw.values) {
-              if (value is Map && value['online'] == true) {
-                return true;
-              }
-            }
-            return false;
-          })
-          .handleError((_) => false);
+      return ref.onValue.map((event) {
+        final raw = event.snapshot.value;
+        return hasFreshOnlinePresenceSession(
+          raw,
+          nowMillis: DateTime.now().millisecondsSinceEpoch,
+        );
+      }).handleError((_) => false);
     } catch (_) {
       return Stream.value(false);
     }
@@ -194,8 +210,9 @@ class RtdbPresenceService {
       final snap = await ref.get();
       final raw = snap.value;
       if (raw is! Map) return null;
+      final nowMillis = DateTime.now().millisecondsSinceEpoch;
       for (final value in raw.values) {
-        if (value is Map) {
+        if (value is Map && _isFreshOnlinePresenceSession(value, nowMillis)) {
           final inRoom = value['in_room'];
           if (inRoom is String && inRoom.trim().isNotEmpty) {
             return inRoom;

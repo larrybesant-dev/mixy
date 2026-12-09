@@ -54,6 +54,20 @@ void main() {
       expect(service.supportsSystemAudioSharing, isTrue);
     });
 
+    test('exposes STUN-only warning state when TURN retrieval fails', () async {
+      final fallbackService = WebRtcRoomService(
+        firestore: firestore,
+        localUserId: 'test-user',
+        streamLifecycleManager: lifecycleManager,
+        turnIceServerLoader: () async => throw StateError('TURN unavailable'),
+      );
+
+      await fallbackService.initializeProductionNetworking();
+
+      expect(fallbackService.isTurnFallbackActive, isTrue);
+      expect(fallbackService.connectionWarning, contains('TURN relay'));
+    });
+
     test('can mute and restore incoming room playback', () async {
       await expectLater(service.setSpeakerVolume(0.0), completes);
       await expectLater(service.setSpeakerVolume(1.0), completes);

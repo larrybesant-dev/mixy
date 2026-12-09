@@ -51,10 +51,10 @@ class _MockFirebaseDatabase extends Mock implements FirebaseDatabase {}
 class _TestablePresenceController extends PresenceController {
   @override
   PresenceControllerState build() => const PresenceControllerState(
-    userId: 'user-1',
-    status: UserStatus.online,
-    appState: PresenceAppState.foreground,
-  );
+        userId: 'user-1',
+        status: UserStatus.online,
+        appState: PresenceAppState.foreground,
+      );
 }
 
 class _FakeRtdbPresenceService extends RtdbPresenceService {
@@ -148,6 +148,39 @@ void main() {
     });
   });
 
+  group('RTDB session freshness', () {
+    const nowMillis = 1800000000000;
+
+    test('treats stale online sessions as offline', () {
+      final sessions = {
+        'stale-session': {
+          'online': true,
+          'last_seen':
+              nowMillis - const Duration(minutes: 5).inMilliseconds - 1,
+        },
+      };
+
+      expect(
+        hasFreshOnlinePresenceSession(sessions, nowMillis: nowMillis),
+        isFalse,
+      );
+    });
+
+    test('treats fresh online sessions as online', () {
+      final sessions = {
+        'fresh-session': {
+          'online': true,
+          'last_seen': nowMillis - const Duration(minutes: 4).inMilliseconds,
+        },
+      };
+
+      expect(
+        hasFreshOnlinePresenceSession(sessions, nowMillis: nowMillis),
+        isTrue,
+      );
+    });
+  });
+
   group('PresenceService', () {
     test(
       'reads presence snapshots through PresenceModel normalization',
@@ -186,9 +219,8 @@ void main() {
         );
         final emissions = <PresenceModel>[];
 
-        final sub = repository
-            .watchUserPresence('user-1')
-            .listen(emissions.add);
+        final sub =
+            repository.watchUserPresence('user-1').listen(emissions.add);
         await firestore.collection('presence').doc('user-1').set({
           'isOnline': true,
           'status': 'online',

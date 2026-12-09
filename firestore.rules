@@ -108,6 +108,28 @@ service cloud.firestore {
       );
     }
 
+    function isRoomMember(roomId, userId) {
+      return exists(
+        /databases/$(database)/documents/rooms/$(roomId)/members/$(userId)
+      );
+    }
+
+    function canAccessRoomContent(roomId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/rooms/$(roomId))
+        && (
+          isRoomParticipant(roomId, uid())
+          || isRoomMember(roomId, uid())
+          || roomDoc(roomId).data.get('hostId', '') == uid()
+          || roomDoc(roomId).data.get('ownerId', '') == uid()
+          || (
+            roomDoc(roomId).data.get('adminUserIds', []) is list
+            && roomDoc(roomId).data.get('adminUserIds', []).hasAny([uid()])
+          )
+          || isAdmin()
+        );
+    }
+
     // Note: isNotBlocked() currently not used in rules but reserved for future block graph enforcement
     // Block validation is handled by Cloud Functions for comprehensive relationship checking
     // function isNotBlocked(otherUserId) {
@@ -972,7 +994,7 @@ service cloud.firestore {
       }
 
       match /messages/{messageId} {
-        allow read: if signedIn(); // Patched for local dev bypass
+        allow read: if canAccessRoomContent(roomId);
 
         allow create: if signedIn()
           && isRoomParticipant(roomId, uid())
@@ -986,7 +1008,7 @@ service cloud.firestore {
         allow update, delete: if false;
 
         match /reactions/{reactionId} {
-          allow read: if signedIn(); // Patched for local dev bypass
+          allow read: if canAccessRoomContent(roomId);
           allow create, update: if signedIn()
             && canReadRoomById(roomId)
             && isRoomParticipant(roomId, uid())
@@ -1046,7 +1068,7 @@ service cloud.firestore {
       }
 
       match /typing/{typingUserId} {
-        allow read: if signedIn(); // Patched for local dev bypass
+        allow read: if canAccessRoomContent(roomId);
 
         allow create, update: if signedIn()
           && typingUserId == uid()
@@ -1087,7 +1109,8 @@ service cloud.firestore {
             'offer',
             'createdAt'
           ])
-          && request.resource.data.viewerId == uid();
+          && request.resource.data.viewerId == uid()
+          && request.resource.data.broadcasterId == uid();
 
         // Broadcaster may only attach answer payload.
         allow update: if signedIn()
@@ -1917,39 +1940,41 @@ service cloud.firestore {
     // WebRTC Signaling Mesh (Phase 2 Hardening)
     // ---------------------------------------------------------------------
     match /webrtc_sessions/{sessionId} {
-      // Only authenticated users who can read the corresponding room can see signaling state.
-      allow read: if signedIn() && canReadRoomById(sessionId);
+      // Only active room participants and room managers can access signaling state.
+      allow read: if canAccessRoomContent(sessionId);
 
-      // Only host or participants can initialize the session document.
-      allow write: if signedIn();
+      allow create, update, delete: if canAccessRoomContent(sessionId);
 
       match /participants/{userId} {
-        allow read: if signedIn() && canReadRoomById(sessionId);
+        allow read: if canAccessRoomContent(sessionId);
         // Users can only manage their own signaling heartbeat/presence.
-        allow write: if isSelf(userId);
+        allow write: if canAccessRoomContent(sessionId) && isSelf(userId);
       }
 
       match /candidates/{candidateId} {
-        allow read: if signedIn() && canReadRoomById(sessionId);
+        allow read: if canAccessRoomContent(sessionId);
         // Users can only write their own candidates.
-        allow create: if signedIn() && canReadRoomById(sessionId) && request.resource.data.userId == uid();
-        allow delete: if signedIn() && canReadRoomById(sessionId) && (resource.data.userId == uid() || isAdmin());
+        allow create: if canAccessRoomContent(sessionId)
+          && request.resource.data.userId == uid();
+        allow delete: if canAccessRoomContent(sessionId)
+          && (resource.data.userId == uid() || isAdmin());
       }
 
       match /signaling/{docId} {
-        allow read: if signedIn() && canReadRoomById(sessionId);
+        allow read: if canAccessRoomContent(sessionId);
         // docId is "id1_id2", check if uid is one of them.
-        allow write: if signedIn() && canReadRoomById(sessionId) && docId.matches('.*' + uid() + '.*');
+        allow write: if canAccessRoomContent(sessionId)
+          && docId.matches('.*' + uid() + '.*');
 
         // One message per offer/answer/renegotiation, so signals are never overwritten.
         match /messages/{messageId} {
-          allow read: if signedIn() && canReadRoomById(sessionId) && isPairMember(docId);
-          allow create: if signedIn() && canReadRoomById(sessionId) && isPairMember(docId)
+          allow read: if canAccessRoomContent(sessionId) && isPairMember(docId);
+          allow create: if canAccessRoomContent(sessionId) && isPairMember(docId)
             && request.resource.data.senderId == uid()
             && request.resource.data.type in ['offer', 'answer']
             && request.resource.data.keys().hasOnly(['senderId', 'type', 'sdp', 'timestamp']);
           // Either peer deletes messages after applying them, and the offerer clears stale ones.
-          allow delete: if signedIn() && canReadRoomById(sessionId) && isPairMember(docId);
+          allow delete: if canAccessRoomContent(sessionId) && isPairMember(docId);
         }
       }
     }

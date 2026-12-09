@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mixvy/models/room_model.dart';
 import 'package:mixvy/core/utils/network_image_url.dart';
@@ -13,14 +14,12 @@ class LiveRoomCard extends ConsumerWidget {
   final VoidCallback onTap;
   final String? recommendationReason;
   final String? recommendationTier;
-  final bool featured;
 
   const LiveRoomCard({
     required this.room,
     required this.onTap,
     this.recommendationReason,
     this.recommendationTier,
-    this.featured = false,
     super.key,
   });
 
@@ -68,32 +67,30 @@ class LiveRoomCard extends ConsumerWidget {
       activityLabel = 'Warming up';
     }
 
-    return GestureDetector(
+    return _InteractiveRoomCard(
+      roomName: room.name,
       onTap: onTap,
-      child: AnimatedScale(
-        duration: const Duration(milliseconds: 220),
+      builder: (context, isActive) => AnimatedScale(
+        duration: const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,
-        scale: featured ? 1.02 : 1.0,
+        scale: isActive ? 1.015 : 1.0,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOut,
           width: 160,
           decoration: BoxDecoration(
-            color:
-                featured ? VelvetNoir.surfaceContainer : VelvetNoir.surfaceHigh,
+            color: VelvetNoir.surfaceHigh,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: featured ? VelvetNoir.primary : VelvetNoir.outlineVariant,
-              width: featured ? 1.4 : 1,
+              color: isActive ? VelvetNoir.primary : VelvetNoir.outlineVariant,
+              width: isActive ? 1.4 : 1,
             ),
             boxShadow: [
               BoxShadow(
-                color:
-                    (featured ? VelvetNoir.primaryDim : VelvetNoir.primaryDim)
-                        .withValues(
-                  alpha: featured ? 0.18 : (speakerCount > 0 ? 0.16 : 0.12),
+                color: VelvetNoir.primaryDim.withValues(
+                  alpha: isActive ? 0.2 : (speakerCount > 0 ? 0.16 : 0.12),
                 ),
-                blurRadius: featured ? 16 : (speakerCount > 0 ? 14 : 12),
+                blurRadius: isActive ? 16 : (speakerCount > 0 ? 14 : 12),
                 offset: const Offset(0, 4),
               ),
             ],
@@ -148,34 +145,6 @@ class LiveRoomCard extends ConsumerWidget {
                     child: _AnimatedLiveBadge(),
                   ),
 
-                  if (featured)
-                    Positioned(
-                      bottom: 8,
-                      left: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: VelvetNoir.primary.withValues(alpha: 0.45),
-                          ),
-                        ),
-                        child: const Text(
-                          'Start here',
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
-                            color: VelvetNoir.primary,
-                            letterSpacing: 0.4,
-                          ),
-                        ),
-                      ),
-                    ),
-
                   // Member count top-right
                   Positioned(
                     top: 8,
@@ -222,7 +191,7 @@ class LiveRoomCard extends ConsumerWidget {
                     Text(
                       room.name.isNotEmpty ? room.name : 'Live Room',
                       style: const TextStyle(
-                        fontSize: 13,
+                        fontSize: 14,
                         fontWeight: FontWeight.w700,
                         color: VelvetNoir.onSurface,
                       ),
@@ -234,7 +203,7 @@ class LiveRoomCard extends ConsumerWidget {
                       child: Text(
                         'by $hostName',
                         style: const TextStyle(
-                          fontSize: 10,
+                          fontSize: 11,
                           fontWeight: FontWeight.w600,
                           color: VelvetNoir.primary,
                         ),
@@ -247,7 +216,7 @@ class LiveRoomCard extends ConsumerWidget {
                       Text(
                         room.description!,
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: VelvetNoir.onSurfaceVariant,
                         ),
                         maxLines: 1,
@@ -263,7 +232,7 @@ class LiveRoomCard extends ConsumerWidget {
                           'room-activity-${room.id}-$activityLabel',
                         ),
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 11,
                           fontWeight: FontWeight.w700,
                           color: speakerCount > 0
                               ? VelvetNoir.liveGlow
@@ -290,7 +259,7 @@ class LiveRoomCard extends ConsumerWidget {
                         child: Text(
                           room.category!,
                           style: const TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: VelvetNoir.secondary,
                           ),
@@ -315,7 +284,7 @@ class LiveRoomCard extends ConsumerWidget {
                         child: Text(
                           recommendationTier!,
                           style: const TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: VelvetNoir.primary,
                           ),
@@ -328,6 +297,73 @@ class LiveRoomCard extends ConsumerWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InteractiveRoomCard extends StatefulWidget {
+  const _InteractiveRoomCard({
+    required this.roomName,
+    required this.onTap,
+    required this.builder,
+  });
+
+  final String roomName;
+  final VoidCallback onTap;
+  final Widget Function(BuildContext context, bool isActive) builder;
+
+  @override
+  State<_InteractiveRoomCard> createState() => _InteractiveRoomCardState();
+}
+
+class _InteractiveRoomCardState extends State<_InteractiveRoomCard> {
+  final FocusNode _focusNode = FocusNode();
+  bool _isHovered = false;
+  bool _isFocused = false;
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        (event.logicalKey == LogicalKeyboardKey.enter ||
+            event.logicalKey == LogicalKeyboardKey.space)) {
+      widget.onTap();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final normalizedName = widget.roomName.trim();
+    final roomLabel = normalizedName.isEmpty ? 'Live Room' : normalizedName;
+
+    return Semantics(
+      button: true,
+      label: 'Join live room $roomLabel',
+      onTap: widget.onTap,
+      child: Focus(
+        focusNode: _focusNode,
+        onFocusChange: (value) => setState(() => _isFocused = value),
+        onKeyEvent: _handleKeyEvent,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _isHovered = true),
+          onExit: (_) => setState(() => _isHovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              _focusNode.requestFocus();
+              widget.onTap();
+            },
+            child: widget.builder(context, _isHovered || _isFocused),
           ),
         ),
       ),

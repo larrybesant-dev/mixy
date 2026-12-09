@@ -63,6 +63,7 @@ async function createTempRoom(session: RestSession): Promise<string> {
     memberCount: { integerValue: '1' },
     isLive: { booleanValue: true },
     isAdult: { booleanValue: false },
+    isTestRoom: { booleanValue: true },
     meta: { mapValue: { fields: { title: str('QA e2e temp room') } } },
     createdAt: { timestampValue: now },
     updatedAt: { timestampValue: now },
