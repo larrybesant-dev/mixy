@@ -40,7 +40,7 @@ test.describe('MixVy real-life journey under latency', () => {
       await musicCategory.click();
 
       await page
-        .getByRole('button', { name: /^Messages(?: Messages)?$/ })
+        .getByRole('button', { name: /^Inbox(?: Inbox)?$/ })
         .click();
       await expect(page).toHaveURL(/\/messages(?:$|[/?#])/);
       await expect(page.getByText('Inbox', { exact: true }).first()).toBeVisible();
