@@ -440,41 +440,49 @@ class MixvyMonogram extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Widget circle = Container(
+    return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: VelvetNoir.primary, width: size * 0.026),
-        color: VelvetNoir.primary.withAlpha(12),
+        borderRadius: BorderRadius.circular(size * 0.22),
         boxShadow: glow
             ? [
                 BoxShadow(
-                  color: VelvetNoir.primary.withAlpha(70),
+                  color: VelvetNoir.secondary.withAlpha(70),
                   blurRadius: size * 0.7,
                   spreadRadius: size * 0.07,
                 ),
                 BoxShadow(
-                  color: VelvetNoir.secondary.withAlpha(50),
+                  color: const Color(0xFF15D8E5).withAlpha(50),
                   blurRadius: size * 1.2,
                   spreadRadius: size * 0.14,
                 ),
               ]
             : null,
       ),
-      child: Center(
-        child: Text(
-          'M',
-          style: GoogleFonts.playfairDisplay(
-            fontSize: size * 0.65,
-            fontWeight: FontWeight.w700,
-            color: VelvetNoir.primary,
-            height: 1.0,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.22),
+        child: Image.asset(
+          'assets/images/branding/mixvy_logo_mark.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) => Container(
+            color: VelvetNoir.surface,
+            alignment: Alignment.center,
+            child: Text(
+              'M',
+              style: GoogleFonts.playfairDisplay(
+                fontSize: size * 0.65,
+                fontWeight: FontWeight.w700,
+                color: VelvetNoir.primary,
+                height: 1.0,
+              ),
+            ),
           ),
         ),
       ),
     );
-    return circle;
   }
 }
 
@@ -542,7 +550,7 @@ class MixvyAppBarLogo extends StatelessWidget {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(fontSize * 0.22),
             child: Image.asset(
-              'assets/images/branding/mixvy_logo.png',
+              'assets/images/branding/mixvy_logo_mark.png',
               height: fontSize * 1.55,
               width: fontSize * 1.55,
               fit: BoxFit.cover,
