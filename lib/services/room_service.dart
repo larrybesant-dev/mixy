@@ -9,6 +9,7 @@ import 'package:mixvy/features/room/contracts/room_with_visibility.dart';
 import 'package:mixvy/features/room/providers/room_visibility_windows_provider.dart';
 import 'package:mixvy/models/room_model.dart';
 
+import '../config/environment.dart';
 import '../core/logger.dart';
 import '../core/services/feature_gate_service.dart';
 import '../core/streams/stream_lifecycle_manager.dart';
@@ -142,6 +143,29 @@ class RoomService {
     return _normalizeLiveRoomSnapshot(incoming);
   }
 
+  bool _isProductionTestRoom(RoomModel room) {
+    if (currentEnv != Environment.prod) {
+      return false;
+    }
+    if (room.isTestRoom) {
+      return true;
+    }
+
+    final normalizedId = room.id.trim().toLowerCase();
+    final normalizedName = room.name.trim().toLowerCase();
+    final normalizedHost = room.hostUsername?.trim().toLowerCase();
+    final normalizedDescription = room.description?.trim().toLowerCase();
+
+    return normalizedId.startsWith('qa-e2e-') ||
+        normalizedHost == 'qa-e2e' ||
+        normalizedDescription?.contains('created by tests/') == true ||
+        RegExp(r'^qa e2e temp room(?:\s|$)').hasMatch(normalizedName) ||
+        RegExp(r'^audit room \d+$').hasMatch(normalizedName) ||
+        RegExp(r'^post-deploy smoke \d+$').hasMatch(normalizedName) ||
+        RegExp(r'^audio test room(?:\s|$)').hasMatch(normalizedName) ||
+        normalizedName == 'testing';
+  }
+
   List<RoomModel> _sortedBufferedLiveRooms(
     Map<String, _StableLiveRoomBufferEntry> bufferedRooms,
   ) {
@@ -242,7 +266,17 @@ class RoomService {
         )
         .listen(
           (snapshot) {
-            pending = pending.then((_) => processSnapshot(snapshot));
+            pending = pending.then((_) async {
+              try {
+                await processSnapshot(snapshot);
+              } catch (error, stackTrace) {
+                Logger.error(
+                  'ROOM_VISIBILITY snapshot_processing_failed',
+                  error: error,
+                  stackTrace: stackTrace,
+                );
+              }
+            });
           },
           onError: controller.addError,
           onDone: () {
@@ -285,6 +319,7 @@ class RoomService {
     final now = _now;
     var totalDocs = 0;
     var adultDropped = 0;
+    var testDropped = 0;
     var parseDropped = 0;
     var invalidDropped = 0;
     var discoverableCount = 0;
@@ -312,6 +347,10 @@ class RoomService {
 
       if (!includeAdultRooms && room.isAdult) {
         adultDropped += 1;
+        continue;
+      }
+      if (_isProductionTestRoom(room)) {
+        testDropped += 1;
         continue;
       }
 
@@ -358,7 +397,7 @@ class RoomService {
     activeRooms.sort((a, b) => _compareStableLiveRooms(a, b, windows: windows));
 
     Logger.info(
-      'ROOM_VISIBILITY snapshot_total=$totalDocs visible=${activeRooms.length} discoverable=$discoverableCount warm=$warmCount cold=$coldCount invalid_dropped=$invalidDropped adult_dropped=$adultDropped parse_dropped=$parseDropped includeAdult=$includeAdultRooms',
+      'ROOM_VISIBILITY snapshot_total=$totalDocs visible=${activeRooms.length} discoverable=$discoverableCount warm=$warmCount cold=$coldCount invalid_dropped=$invalidDropped adult_dropped=$adultDropped test_dropped=$testDropped parse_dropped=$parseDropped includeAdult=$includeAdultRooms',
     );
 
     classifiedRooms.sort(
@@ -716,9 +755,7 @@ class RoomService {
               .count()
               .get();
           final freshCount = aggregate.count ?? 0;
-          return freshCount > 0
-              ? room.copyWith(memberCount: freshCount)
-              : null;
+          return freshCount > 0 ? room.copyWith(memberCount: freshCount) : null;
         } catch (error, stackTrace) {
           Logger.warning(
             'LIVE_ROOM_FRESHNESS count_failed roomId=${room.id}',
@@ -1001,6 +1038,7 @@ class RoomService {
       'isLive': isLive,
       'endedAt': null,
       'isAdult': isAdult,
+      'isTestRoom': false,
       'subscriberOnly': subscriberOnly,
       'creatorId': subscriberOnly ? trimmedHostId : null,
       'thumbnailUrl': thumbnailUrl?.trim(),

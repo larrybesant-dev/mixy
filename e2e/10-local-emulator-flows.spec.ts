@@ -1,12 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
 
 import {
   authenticateTestUser,
   enableFlutterSemantics,
   waitForAppReady,
 } from './utils/auth';
+import { markRoomAsTest } from './utils/emulator-session';
 
 type LocalAccount = {
   email: string;
@@ -121,13 +120,7 @@ test.describe('Firebase emulator user journeys', () => {
 
       const roomId = new URL(alphaPage.url()).pathname.split('/').pop();
       expect(roomId).toBeTruthy();
-      const adminApp =
-        getApps().find((candidate) => candidate.name === 'local-e2e') ??
-        initializeApp({ projectId: 'mixvy-v2' }, 'local-e2e');
-      const firestore = getFirestore(adminApp);
-      await expect
-        .poll(async () => (await firestore.collection('rooms').doc(roomId!).get()).exists)
-        .toBe(true);
+      await markRoomAsTest(roomId!);
 
       await signIn(betaPage, accounts[1]);
       await openConversation(alphaPage, 'LocalBeta', 260);

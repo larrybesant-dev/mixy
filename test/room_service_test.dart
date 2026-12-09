@@ -4,6 +4,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mixvy/core/streams/stream_lifecycle_manager.dart';
+import 'package:mixvy/features/room/contracts/room_visibility_contract.dart';
 import 'package:mixvy/models/room_model.dart';
 import 'package:mixvy/services/room_service.dart';
 
@@ -194,6 +195,92 @@ void main() {
     );
 
     test(
+      'getLiveRooms excludes marked and legacy automated rooms in production',
+      () async {
+        final now = Timestamp.now();
+        final rooms = <String, Map<String, Object?>>{
+          'marked-test-room': {
+            'name': 'Synthetic Room',
+            'hostId': 'automation',
+            'hostUsername': 'automation',
+            'isLive': true,
+            'isTestRoom': true,
+            'createdAt': now,
+            'updatedAt': now,
+            'audienceUserIds': <String>['automation'],
+            'stageUserIds': <String>[],
+            'memberCount': 1,
+          },
+          'qa-e2e-123': {
+            'name': 'QA e2e temp room 2026-12-09',
+            'hostId': 'qa-host',
+            'hostUsername': 'qa-e2e',
+            'isLive': true,
+            'createdAt': now,
+            'updatedAt': now,
+            'audienceUserIds': <String>['qa-host'],
+            'stageUserIds': <String>[],
+            'memberCount': 1,
+          },
+          'audit-room': {
+            'name': 'Audit Room 1791866269780',
+            'hostId': 'audit-host',
+            'isLive': true,
+            'createdAt': now,
+            'updatedAt': now,
+            'audienceUserIds': <String>['audit-host'],
+            'stageUserIds': <String>[],
+            'memberCount': 1,
+          },
+          'audio-test-room': {
+            'name': 'Audio Test Room',
+            'hostId': 'audio-test-host',
+            'isLive': true,
+            'createdAt': now,
+            'updatedAt': now,
+            'audienceUserIds': <String>['audio-test-host'],
+            'stageUserIds': <String>[],
+            'memberCount': 1,
+          },
+          'testing-room': {
+            'name': 'Testing',
+            'hostId': 'testing-host',
+            'isLive': true,
+            'createdAt': now,
+            'updatedAt': now,
+            'audienceUserIds': <String>['testing-host'],
+            'stageUserIds': <String>[],
+            'memberCount': 1,
+          },
+          'real-room': {
+            'name': 'Testing New Music',
+            'hostId': 'real-host',
+            'isLive': true,
+            'createdAt': now,
+            'updatedAt': now,
+            'audienceUserIds': <String>['real-host'],
+            'stageUserIds': <String>[],
+            'memberCount': 1,
+          },
+        };
+
+        for (final entry in rooms.entries) {
+          await firestore.collection('rooms').doc(entry.key).set(entry.value);
+        }
+
+        final visibleRooms = await service.getLiveRooms(limit: 10);
+        final visibleIds = visibleRooms.map((room) => room.id);
+
+        expect(visibleIds, contains('real-room'));
+        expect(visibleIds, isNot(contains('marked-test-room')));
+        expect(visibleIds, isNot(contains('qa-e2e-123')));
+        expect(visibleIds, isNot(contains('audit-room')));
+        expect(visibleIds, isNot(contains('audio-test-room')));
+        expect(visibleIds, isNot(contains('testing-room')));
+      },
+    );
+
+    test(
       'getLiveRooms still includes legacy live rooms missing isAdult',
       () async {
         await firestore.collection('rooms').doc('legacy-room').set({
@@ -353,10 +440,10 @@ void main() {
             .collection('participants')
             .doc('host-stale')
             .set({
-              'lastActiveAt': Timestamp.fromDate(
-                DateTime.now().subtract(const Duration(hours: 2)),
-              ),
-            });
+          'lastActiveAt': Timestamp.fromDate(
+            DateTime.now().subtract(const Duration(hours: 2)),
+          ),
+        });
         await firestore.collection('rooms').doc('live-room').set({
           'name': 'Live Room',
           'hostId': 'host-live',
@@ -524,6 +611,52 @@ void main() {
 
         expect(emissions, isNotEmpty);
         expect(emissions.last.single.memberCount, 0);
+      },
+    );
+
+    test(
+      'watchLiveRooms recovers after snapshot processing fails',
+      () async {
+        var resolverCalls = 0;
+        service = RoomService(
+          firestore: firestore,
+          lifecycleManager: lifecycle,
+          visibilityWindowsResolver: () {
+            resolverCalls += 1;
+            if (resolverCalls == 1) {
+              throw StateError('malformed snapshot');
+            }
+            return RoomVisibilityWindows.defaults;
+          },
+        );
+        await firestore.collection('rooms').doc('recovery-room').set({
+          'name': 'Recovery Room',
+          'hostId': 'host-recovery',
+          'isLive': true,
+          'isAdult': false,
+          'createdAt': Timestamp.now(),
+          'updatedAt': Timestamp.now(),
+        });
+        await firestore
+            .collection('rooms')
+            .doc('recovery-room')
+            .collection('participants')
+            .doc('host-recovery')
+            .set({'lastActiveAt': Timestamp.now()});
+
+        final emissions = <List<RoomModel>>[];
+        final sub = service.watchLiveRooms(limit: 10).listen(emissions.add);
+        addTearDown(sub.cancel);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+
+        await firestore.collection('rooms').doc('recovery-room').set({
+          'updatedAt': Timestamp.now(),
+        }, SetOptions(merge: true));
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+
+        expect(resolverCalls, greaterThanOrEqualTo(2));
+        expect(emissions, isNotEmpty);
+        expect(emissions.last.single.id, 'recovery-room');
       },
     );
 

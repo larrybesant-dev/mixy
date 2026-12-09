@@ -1011,6 +1011,170 @@ describe("firestore rules", () => {
     }));
   });
 
+  it("denies room content reads to authenticated non-participants", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "rooms", "room-private-content"), {
+        hostId: "host-1",
+        isAdult: false,
+      });
+      await setDoc(doc(
+          db,
+          "rooms",
+          "room-private-content",
+          "participants",
+          "member-1",
+      ), {
+        userId: "member-1",
+        role: "audience",
+      });
+      await setDoc(doc(
+          db,
+          "rooms",
+          "room-private-content",
+          "messages",
+          "message-1",
+      ), {
+        senderId: "member-1",
+        roomId: "room-private-content",
+        content: "private",
+        createdAt: Timestamp.now(),
+      });
+      await setDoc(doc(
+          db,
+          "rooms",
+          "room-private-content",
+          "messages",
+          "message-1",
+          "reactions",
+          "member-1",
+      ), {
+        userId: "member-1",
+        emoji: "ok",
+        timestamp: Timestamp.now(),
+      });
+      await setDoc(doc(
+          db,
+          "rooms",
+          "room-private-content",
+          "typing",
+          "member-1",
+      ), {
+        userId: "member-1",
+        isTyping: true,
+        updatedAt: Timestamp.now(),
+      });
+    });
+
+    const memberDb = testEnv.authenticatedContext("member-1").firestore();
+    const outsiderDb = testEnv.authenticatedContext("outsider-1").firestore();
+    const messagePath = [
+      "rooms",
+      "room-private-content",
+      "messages",
+      "message-1",
+    ];
+
+    await assertSucceeds(getDoc(doc(memberDb, ...messagePath)));
+    await assertFails(getDoc(doc(outsiderDb, ...messagePath)));
+    await assertFails(getDoc(doc(
+        outsiderDb,
+        ...messagePath,
+        "reactions",
+        "member-1",
+    )));
+    await assertFails(getDoc(doc(
+        outsiderDb,
+        "rooms",
+        "room-private-content",
+        "typing",
+        "member-1",
+    )));
+  });
+
+  it("denies outsider WebRTC session mutations and spoofed call creation", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "rooms", "room-secure-webrtc"), {
+        hostId: "host-1",
+        isAdult: false,
+      });
+      await setDoc(doc(
+          db,
+          "rooms",
+          "room-secure-webrtc",
+          "participants",
+          "viewer-1",
+      ), {
+        userId: "viewer-1",
+        role: "audience",
+      });
+      await setDoc(doc(
+          db,
+          "rooms",
+          "room-secure-webrtc",
+          "participants",
+          "broadcaster-1",
+      ), {
+        userId: "broadcaster-1",
+        role: "host",
+      });
+      await setDoc(doc(db, "webrtc_sessions", "room-secure-webrtc"), {
+        active: true,
+        updatedAt: Timestamp.now(),
+      });
+      await setDoc(doc(db, "rooms", "room-secure-webrtc-create"), {
+        hostId: "host-1",
+        isAdult: false,
+      });
+      await setDoc(doc(
+          db,
+          "rooms",
+          "room-secure-webrtc-create",
+          "participants",
+          "viewer-1",
+      ), {
+        userId: "viewer-1",
+        role: "audience",
+      });
+    });
+
+    const outsiderDb = testEnv.authenticatedContext("outsider-1").firestore();
+    const viewerDb = testEnv.authenticatedContext("viewer-1").firestore();
+    const outsiderSessionRef = doc(
+        outsiderDb,
+        "webrtc_sessions",
+        "room-secure-webrtc",
+    );
+
+    await assertFails(setDoc(doc(
+        outsiderDb,
+        "webrtc_sessions",
+        "room-secure-webrtc-create",
+    ), {
+      active: true,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(outsiderSessionRef, {
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(deleteDoc(outsiderSessionRef));
+    await assertFails(setDoc(doc(
+        viewerDb,
+        "rooms",
+        "room-secure-webrtc",
+        "webrtc_calls",
+        "spoofed-call",
+    ), {
+      viewerId: "viewer-1",
+      broadcasterId: "broadcaster-1",
+      viewerUid: 101,
+      broadcasterUid: 202,
+      offer: {type: "offer", sdp: "spoofed"},
+      createdAt: serverTimestamp(),
+    }));
+  });
+
   it("enforces nested WebRTC ICE writes under webrtc_calls", async () => {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       const db = context.firestore();

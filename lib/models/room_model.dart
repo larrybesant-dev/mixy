@@ -38,6 +38,9 @@ class RoomModel {
   /// Whether this is an 18+ After Dark room.
   final bool isAdult;
 
+  /// Whether this room was created by automated testing or operational checks.
+  final bool isTestRoom;
+
   /// Whether joining requires an active subscription to [creatorId].
   final bool subscriberOnly;
   final String? creatorId;
@@ -77,6 +80,7 @@ class RoomModel {
     this.maxBroadcasters = 4,
     this.scheduledAt,
     this.isAdult = false,
+    this.isTestRoom = false,
     this.subscriberOnly = false,
     this.creatorId,
     this.hostUsername,
@@ -191,6 +195,10 @@ class RoomModel {
           : 4,
       scheduledAt: _asTimestamp(json['scheduledAt']),
       isAdult: _asBool(json['isAdult']),
+      isTestRoom: _asBool(
+        json['isTestRoom'],
+        fallback: _asBool(json['isTest']),
+      ),
       subscriberOnly: _asBool(json['subscriberOnly']),
       creatorId:
           json['creatorId'] is String ? json['creatorId'] as String : null,
@@ -230,6 +238,7 @@ class RoomModel {
       'maxBroadcasters': maxBroadcasters,
       'scheduledAt': scheduledAt,
       'isAdult': isAdult,
+      'isTestRoom': isTestRoom,
       'subscriberOnly': subscriberOnly,
       'creatorId': creatorId,
       'hostUsername': hostUsername,
@@ -266,6 +275,7 @@ class RoomModel {
     int? maxBroadcasters,
     Timestamp? scheduledAt,
     bool? isAdult,
+    bool? isTestRoom,
     bool? subscriberOnly,
     String? creatorId,
     String? hostUsername,
@@ -302,6 +312,7 @@ class RoomModel {
       maxBroadcasters: maxBroadcasters ?? this.maxBroadcasters,
       scheduledAt: scheduledAt ?? this.scheduledAt,
       isAdult: isAdult ?? this.isAdult,
+      isTestRoom: isTestRoom ?? this.isTestRoom,
       subscriberOnly: subscriberOnly ?? this.subscriberOnly,
       creatorId: creatorId ?? this.creatorId,
       hostUsername: hostUsername ?? this.hostUsername,

@@ -702,7 +702,6 @@ class _RoomListView extends ConsumerWidget {
                     delegate: SliverChildBuilderDelegate(
                       (ctx, i) => LiveRoomCard(
                         key: ValueKey(rooms[i].id),
-                        featured: i == 0,
                         room: rooms[i],
                         onTap: () => context.go('/room/${rooms[i].id}'),
                       ),
@@ -710,7 +709,7 @@ class _RoomListView extends ConsumerWidget {
                     ),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: cols,
-                      childAspectRatio: 1.15,
+                      mainAxisExtent: 188,
                       crossAxisSpacing: 12,
                       mainAxisSpacing: 12,
                     ),

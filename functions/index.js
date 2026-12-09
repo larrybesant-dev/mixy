@@ -802,12 +802,7 @@ function shouldSkipStripePaymentVerification(deps = {}) {
     return false;
   }
 
-  if (deps.skipStripeVerification === true) {
-    return true;
-  }
-
-  const configuredSecret = process.env.STRIPE_SECRET;
-  return !configuredSecret || configuredSecret === "sk_test_dummy";
+  return deps.skipStripeVerification === true;
 }
 
 async function validateStripePaymentIntent({
@@ -823,14 +818,10 @@ async function validateStripePaymentIntent({
   }
 
   const status = String(paymentIntent.status || "");
-  if (
-    status !== "succeeded" &&
-    status !== "processing" &&
-    status !== "requires_capture"
-  ) {
+  if (status !== "succeeded") {
     throw new HttpsError(
       "failed-precondition",
-      "Payment intent is not in a payable state.",
+      "Payment intent has not settled.",
     );
   }
 
@@ -862,6 +853,8 @@ async function validateStripePaymentIntent({
       "Payment amount does not match payment intent amount.",
     );
   }
+
+  return paymentIntent;
 }
 
 async function recordStripePaymentSuccessHandler(request, deps = {}) {
@@ -880,7 +873,6 @@ async function recordStripePaymentSuccessHandler(request, deps = {}) {
     request.data && request.data.idempotencyKey,
   );
   const firestore = deps.firestore || db;
-  const stripeClient = deps.stripeClient || getStripe();
 
   const transactionRef = idempotencyKey
     ? firestore.collection("transactions").doc(
@@ -893,9 +885,11 @@ async function recordStripePaymentSuccessHandler(request, deps = {}) {
     return {transactionId: transactionRef.id, deduplicated: true};
   }
 
-  if (!shouldSkipStripePaymentVerification(deps)) {
-    await validateStripePaymentIntent({
-      stripeClient,
+  const skipStripeVerification = shouldSkipStripePaymentVerification(deps);
+  let paymentIntent = null;
+  if (!skipStripeVerification) {
+    paymentIntent = await validateStripePaymentIntent({
+      stripeClient: deps.stripeClient || getStripe(),
       paymentIntentId,
       senderId,
       recipientId,
@@ -913,10 +907,31 @@ async function recordStripePaymentSuccessHandler(request, deps = {}) {
     status: "completed",
     source: "stripe",
     paymentIntentId,
+    paymentIntentStatus: paymentIntent ? paymentIntent.status : null,
     idempotencyKey,
   });
 
   return {transactionId: transactionRef.id, deduplicated: false};
+}
+
+async function resolveCheckoutPaymentIntent(session, deps = {}) {
+  const embeddedPaymentIntent =
+    session.payment_intent && typeof session.payment_intent === "object"
+      ? session.payment_intent
+      : null;
+  if (embeddedPaymentIntent?.id && embeddedPaymentIntent.status) {
+    return embeddedPaymentIntent;
+  }
+
+  const paymentIntentId = typeof session.payment_intent === "string"
+    ? session.payment_intent
+    : embeddedPaymentIntent?.id;
+  if (!paymentIntentId) {
+    return null;
+  }
+
+  const stripeClient = deps.stripeClient || getStripe();
+  return stripeClient.paymentIntents.retrieve(paymentIntentId);
 }
 
 async function handleCheckoutSessionCompleted(session, deps = {}) {
@@ -929,6 +944,11 @@ async function handleCheckoutSessionCompleted(session, deps = {}) {
     return {creditedCoins: 0, premiumApplied: false, deduplicated: false};
   }
 
+  const paymentIntent = await resolveCheckoutPaymentIntent(session, deps);
+  const paymentIntentId = paymentIntent && paymentIntent.id;
+  const paymentIntentStatus = String(paymentIntent?.status || "").toLowerCase();
+  const paymentSettled =
+    paymentStatus === "paid" && paymentIntentStatus === "succeeded";
   const productType = session.metadata && session.metadata.productType;
   const coins = Number((session.metadata && session.metadata.coins) || 0);
   const webhookEventRef = firestore.collection("stripe_webhook_events").doc(session.id);
@@ -943,7 +963,19 @@ async function handleCheckoutSessionCompleted(session, deps = {}) {
     const reads = [txn.get(webhookEventRef)];
     if (eventDedupRef) reads.push(txn.get(eventDedupRef));
     const [eventSnap, eventDedupSnap] = await Promise.all(reads);
-    if (eventSnap.exists || (eventDedupSnap && eventDedupSnap.exists)) {
+    const existingEvent = eventSnap.exists ? eventSnap.data() : null;
+    const isLegacyFinalizedEvent = existingEvent &&
+      !Object.prototype.hasOwnProperty.call(
+          existingEvent,
+          "paymentIntentStatus",
+      );
+    const isSettledEvent =
+      existingEvent?.paymentIntentStatus === "succeeded";
+    if (
+      isLegacyFinalizedEvent ||
+      isSettledEvent ||
+      (eventDedupSnap && eventDedupSnap.exists)
+    ) {
       return {creditedCoins: 0, premiumApplied: false, deduplicated: true};
     }
 
@@ -953,7 +985,7 @@ async function handleCheckoutSessionCompleted(session, deps = {}) {
     let creditedCoins = 0;
     let premiumApplied = false;
 
-    if (productType === "coin_package" && coins > 0 && paymentStatus === "paid") {
+    if (productType === "coin_package" && coins > 0 && paymentSettled) {
       const nextBalance = currentBalance + coins;
       creditedCoins = coins;
       txn.set(userRef, {
@@ -962,7 +994,7 @@ async function handleCheckoutSessionCompleted(session, deps = {}) {
         coinBalance: nextBalance,
       }, {merge: true});
       syncWalletCoinBalance(txn, firestore, userId, nextBalance);
-    } else if (productType === "premium_access" && paymentStatus === "paid") {
+    } else if (productType === "premium_access" && paymentSettled) {
       premiumApplied = true;
       txn.set(userRef, {
         entitlement: "vip",
@@ -984,10 +1016,12 @@ async function handleCheckoutSessionCompleted(session, deps = {}) {
         id: entitlementEventRef.id,
         userId,
         sessionId: session.id,
+        paymentIntentId,
         type: "vip_purchase",
         source: "stripe_checkout",
         productType: productType || null,
         paymentStatus,
+        paymentIntentStatus,
         eventId,
         eventType,
         amountTotal: Number(session.amount_total || 0),
@@ -1001,6 +1035,8 @@ async function handleCheckoutSessionCompleted(session, deps = {}) {
       userId,
       productType: productType || null,
       paymentStatus: paymentStatus || null,
+      paymentIntentId: paymentIntentId || null,
+      paymentIntentStatus: paymentIntentStatus || null,
       creditedCoins,
       premiumApplied,
       eventId,
@@ -2956,6 +2992,14 @@ exports.reportCreatorSubscriberUpdate = onCall(async (request) =>
   reportCreatorSubscriberUpdateHandler(request),
 );
 
+function stableRtcUidFromUserId(userId) {
+  let rtcUid = 0;
+  for (let index = 0; index < userId.length; index += 1) {
+    rtcUid = (rtcUid * 31 + userId.charCodeAt(index)) & 0x7FFFFFFF;
+  }
+  return rtcUid === 0 ? 1 : rtcUid;
+}
+
 async function generateAgoraTokenHandler(request, deps = {}) {
   const authUid = requireAuth(request);
   enforceRateLimit("generateAgoraToken", authUid);
@@ -2964,11 +3008,22 @@ async function generateAgoraTokenHandler(request, deps = {}) {
     "channelName",
   );
   const rtcUidValue = request.data && request.data.rtcUid;
+  const expectedRtcUid = stableRtcUidFromUserId(authUid);
 
-  const rtcUid = Number(rtcUidValue);
-  if (!Number.isFinite(rtcUid) || rtcUid <= 0) {
+  const providedRtcUid = Number(rtcUidValue);
+  if (
+    rtcUidValue != null &&
+    (!Number.isInteger(providedRtcUid) || providedRtcUid <= 0)
+  ) {
     throw new HttpsError("invalid-argument", "rtcUid must be a positive integer.");
   }
+  if (rtcUidValue != null && providedRtcUid !== expectedRtcUid) {
+    throw new HttpsError(
+      "permission-denied",
+      "rtcUid does not match the authenticated user.",
+    );
+  }
+  const rtcUid = expectedRtcUid;
 
   // Only issue a token to users who have actually joined the room as a
   // participant.  This prevents unauthenticated spectators who merely know
@@ -3006,7 +3061,8 @@ async function generateAgoraTokenHandler(request, deps = {}) {
   const expirationTimeInSeconds = 3600;
   const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;
 
-  const token = RtcTokenBuilder.buildTokenWithUid(
+  const rtcTokenBuilder = deps.rtcTokenBuilder || RtcTokenBuilder;
+  const token = rtcTokenBuilder.buildTokenWithUid(
     appId,
     appCertificate,
     channelName,
@@ -3334,6 +3390,54 @@ exports.checkBlockStatus = onCall(async (request) => {
   }
 });
 
+function isTransientBlockCleanupError(error) {
+  const code = String(error?.code || "").toLowerCase();
+  const message = String(error?.message || "").toLowerCase();
+  return [
+    "aborted",
+    "deadline-exceeded",
+    "internal",
+    "resource-exhausted",
+    "unavailable",
+  ].some((value) => code.includes(value)) ||
+    message.includes("econnreset") ||
+    message.includes("etimedout") ||
+    message.includes("timeout");
+}
+
+async function retryBlockCleanup(operation, context, deps = {}) {
+  const maxAttempts = 3;
+  const sleep = deps.sleep || ((milliseconds) =>
+    new Promise((resolve) => setTimeout(resolve, milliseconds)));
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      const retryable = isTransientBlockCleanupError(error);
+      const metadata = {
+        ...context,
+        attempt,
+        maxAttempts,
+        retryable,
+        errorCode: String(error?.code || "unknown"),
+        errorMessage: String(error?.message || error).slice(0, 300),
+      };
+      if (!retryable || attempt === maxAttempts) {
+        logger.error("block_enforcement_cleanup_failed", metadata);
+        throw error;
+      }
+
+      const delayMs = 100 * (2 ** (attempt - 1));
+      logger.warn("block_enforcement_cleanup_retry", {
+        ...metadata,
+        delayMs,
+      });
+      await sleep(delayMs);
+    }
+  }
+}
+
 // Validate block enforcement for messages
 // Reject messages from users who are blocked by conversation participants
 exports.validateMessageBlockEnforcement = onDocumentCreated(
@@ -3381,14 +3485,34 @@ exports.validateMessageBlockEnforcement = onDocumentCreated(
 
         if (blockSnap.exists) {
           // Sender is blocked by a participant, delete the message
-          await event.data.ref.delete();
-          logger.warn(`Message from blocked user deleted. Sender: ${senderId}, Participant: ${participantId}, Conv: ${conversationId}`);
+          await retryBlockCleanup(
+            () => event.data.ref.delete(),
+            {
+              trigger: "validateMessageBlockEnforcement",
+              conversationId,
+              messageId: event.params?.messageId || null,
+              senderId,
+              blockerId: participantId,
+            },
+          );
+          logger.warn("block_enforcement_message_deleted", {
+            conversationId,
+            messageId: event.params?.messageId || null,
+            senderId,
+            blockerId: participantId,
+          });
           return;
         }
       }
     } catch (error) {
-      logger.error("Error validating message block enforcement:", error);
-      // Don't delete the message if there's an error - let Firestore rules handle it
+      logger.error("block_enforcement_message_validation_failed", {
+        conversationId,
+        messageId: event.params?.messageId || null,
+        senderId,
+        errorCode: String(error?.code || "unknown"),
+        errorMessage: String(error?.message || error).slice(0, 300),
+      });
+      throw error;
     }
   }
 );
@@ -3424,14 +3548,31 @@ exports.validateConversationBlockEnforcement = onDocumentCreated(
 
         if (blockSnap.exists) {
           // Creator is blocked by a participant, delete the conversation
-          await event.data.ref.delete();
-          logger.warn(`Conversation from blocked user deleted. Creator: ${creatorId}, Participant: ${participantId}`);
+          await retryBlockCleanup(
+            () => event.data.ref.delete(),
+            {
+              trigger: "validateConversationBlockEnforcement",
+              conversationId: event.params?.conversationId || null,
+              creatorId,
+              blockerId: participantId,
+            },
+          );
+          logger.warn("block_enforcement_conversation_deleted", {
+            conversationId: event.params?.conversationId || null,
+            creatorId,
+            blockerId: participantId,
+          });
           return;
         }
       }
     } catch (error) {
-      logger.error("Error validating conversation block enforcement:", error);
-      // Don't delete the conversation if there's an error
+      logger.error("block_enforcement_conversation_validation_failed", {
+        conversationId: event.params?.conversationId || null,
+        creatorId,
+        errorCode: String(error?.code || "unknown"),
+        errorMessage: String(error?.message || error).slice(0, 300),
+      });
+      throw error;
     }
   }
 );
@@ -3495,7 +3636,10 @@ async function stripeWebhookHandler(req, res, deps = {}) {
 async function processStripeWebhookEvent(event, deps = {}) {
   const firestore = deps.firestore || db;
   const stripeClient = deps.stripeClient || getStripe();
-  if (event.type === "checkout.session.completed") {
+  if (
+    event.type === "checkout.session.completed" ||
+    event.type === "checkout.session.async_payment_succeeded"
+  ) {
     const session = event.data.object;
     if (session.metadata?.productType === "creator_subscription") {
       await handleCreatorSubscriptionCheckoutCompleted(session, {
@@ -3508,6 +3652,7 @@ async function processStripeWebhookEvent(event, deps = {}) {
     } else {
       await handleCheckoutSessionCompleted(session, {
         firestore,
+        stripeClient,
         eventId: deps.eventId || event.id,
         eventType: deps.eventType || event.type,
       });
@@ -3846,32 +3991,46 @@ exports.reconcileCreatorSubscriptions = onSchedule({
   secrets: [STRIPE_SECRET],
 }, async () => reconcileCreatorSubscriptionsHandler());
 
-// Revoke entitlement when Stripe confirms a full refund. Uses the stored
-// sessionId on the charge to find the right user and writes an audit event.
+// Revoke entitlement only when Stripe confirms a full refund.
 async function handleChargeRefunded(charge, deps = {}) {
   const firestore = deps.firestore || db;
   const eventId = typeof deps.eventId === "string" ? deps.eventId : null;
   const eventType = typeof deps.eventType === "string" ? deps.eventType : null;
-  const sessionId = charge.payment_intent ? null : charge.id;
-  // Stripe attaches the Checkout session ID in metadata when a session is used.
+  const paymentIntentId = typeof charge.payment_intent === "string"
+    ? charge.payment_intent
+    : charge.payment_intent?.id;
   const metaSessionId = charge.metadata && charge.metadata.checkoutSessionId;
-  const resolvedSessionId = metaSessionId || sessionId;
+  let entitlementEventRef = metaSessionId
+    ? firestore.collection("entitlement_events").doc(`stripe_${metaSessionId}`)
+    : null;
+  let entitlementSnap = entitlementEventRef
+    ? await entitlementEventRef.get()
+    : null;
+
+  if ((!entitlementSnap || !entitlementSnap.exists) && paymentIntentId) {
+    const purchaseQuery = await firestore.collection("entitlement_events")
+      .where("paymentIntentId", "==", paymentIntentId)
+      .limit(1)
+      .get();
+    if (!purchaseQuery.empty) {
+      entitlementEventRef = purchaseQuery.docs[0].ref;
+      entitlementSnap = purchaseQuery.docs[0];
+    }
+  }
+
+  if (!entitlementSnap || !entitlementSnap.exists) {
+    return {revoked: false, reason: "no_entitlement_event"};
+  }
+  const purchase = entitlementSnap.data();
+  const {userId} = purchase;
+  if (!userId) {
+    return {revoked: false, reason: "no_user_id"};
+  }
+  const resolvedSessionId = purchase.sessionId || metaSessionId;
   if (!resolvedSessionId) {
     return {revoked: false, reason: "no_session_id"};
   }
 
-  // Find the original entitlement event to resolve the userId.
-  const entitlementEventRef = firestore.collection("entitlement_events").doc(`stripe_${resolvedSessionId}`);
-  const entitlementSnap = await entitlementEventRef.get();
-  if (!entitlementSnap.exists) {
-    return {revoked: false, reason: "no_entitlement_event"};
-  }
-  const {userId} = entitlementSnap.data();
-  if (!userId) {
-    return {revoked: false, reason: "no_user_id"};
-  }
-
-  // Dedup: do not revoke twice for the same event.
   const dedupRef = firestore.collection("stripe_webhook_events").doc(`event_${eventId}`);
   if (eventId) {
     const dedupSnap = await dedupRef.get();
@@ -3880,42 +4039,65 @@ async function handleChargeRefunded(charge, deps = {}) {
     }
   }
 
+  const totalAmount = Number(charge.amount || 0);
+  const amountRefunded = Number(charge.amount_refunded || 0);
+  const isFullRefund = charge.refunded === true ||
+    (totalAmount > 0 && amountRefunded >= totalAmount);
   const userRef = firestore.collection("users").doc(userId);
   const revokeEventRef = firestore.collection("entitlement_events").doc(`refund_${resolvedSessionId}`);
 
   await firestore.runTransaction(async (txn) => {
-    txn.set(userRef, {
-      entitlements: {
-        vip: {
-          active: false,
-          revokedAt: admin.firestore.FieldValue.serverTimestamp(),
-          revokeReason: "refund",
-          sessionId: resolvedSessionId,
-        },
-      },
+    txn.set(entitlementEventRef, {
+      paymentIntentId: paymentIntentId || purchase.paymentIntentId || null,
+      amountRefunded,
+      refundTotalAmount: totalAmount,
+      refundStatus: isFullRefund ? "full" : "partial",
+      lastRefundEventId: eventId,
+      refundUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
     }, {merge: true});
 
-    txn.set(revokeEventRef, {
-      id: revokeEventRef.id,
-      userId,
-      sessionId: resolvedSessionId,
-      type: "vip_revoked",
-      source: "stripe_refund",
-      eventId,
-      eventType,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    }, {merge: true});
+    if (isFullRefund) {
+      txn.set(userRef, {
+        entitlements: {
+          vip: {
+            active: false,
+            revokedAt: admin.firestore.FieldValue.serverTimestamp(),
+            revokeReason: "refund",
+            sessionId: resolvedSessionId,
+          },
+        },
+      }, {merge: true});
+
+      txn.set(revokeEventRef, {
+        id: revokeEventRef.id,
+        userId,
+        sessionId: resolvedSessionId,
+        paymentIntentId: paymentIntentId || purchase.paymentIntentId || null,
+        amountRefunded,
+        refundTotalAmount: totalAmount,
+        type: "vip_revoked",
+        source: "stripe_refund",
+        eventId,
+        eventType,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      }, {merge: true});
+    }
 
     if (eventId) {
       txn.set(dedupRef, {
         sessionId: resolvedSessionId,
+        paymentIntentId: paymentIntentId || purchase.paymentIntentId || null,
+        amountRefunded,
+        refundStatus: isFullRefund ? "full" : "partial",
         eventId,
         processedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
     }
   });
 
-  return {revoked: true, userId};
+  return isFullRefund
+    ? {revoked: true, userId}
+    : {revoked: false, reason: "partial_refund", userId};
 }
 
 exports.stripeWebhook = functionsV1.runWith({secrets: ["STRIPE_WEBHOOK_SECRET"]}).https.onRequest(async (req, res) => {
@@ -5410,7 +5592,7 @@ exports.getCurrentUserProfile = onRequest(
         loadedAt: new Date().toISOString(),
       };
 
-      response.set("Cache-Control", "public, max-age=30, s-maxage=60");
+      response.set("Cache-Control", "private, no-store");
       response.set("Content-Type", "application/json");
       return response.status(200).json(profileData);
     } catch (error) {
@@ -5966,6 +6148,8 @@ exports.__testing = {
   listCreatorSubscriberUpdatesHandler,
   reportCreatorSubscriberUpdateHandler,
   validateCreatorUpdateText,
+  retryBlockCleanup,
+  stableRtcUidFromUserId,
   generateAgoraTokenHandler,
   createCheckoutSessionHandler,
   createCheckoutSessionCallableHandler,

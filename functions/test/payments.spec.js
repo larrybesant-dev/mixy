@@ -39,6 +39,7 @@ const {
   publishCreatorSubscriberUpdateHandler,
   listCreatorSubscriberUpdatesHandler,
   reportCreatorSubscriberUpdateHandler,
+  stableRtcUidFromUserId,
   reconcileCreatorSubscriptionsHandler,
   retryFailedStripeWebhooksHandler,
   withStripeRetry,
@@ -67,6 +68,63 @@ function makeRequest(data, authUid = "user-1") {
     auth: authUid ? {uid: authUid} : null,
   };
 }
+
+describe("Agora identity binding", () => {
+  it("uses the authenticated user's deterministic RTC UID", async () => {
+    const firestore = createFirestoreDouble();
+    await firestore
+        .collection("rooms")
+        .doc("room-agora")
+        .collection("participants")
+        .doc("user-1")
+        .set({userId: "user-1", role: "audience"});
+
+    const expectedRtcUid = stableRtcUidFromUserId("user-1");
+    const issuedUids = [];
+    const rtcTokenBuilder = {
+      buildTokenWithUid: (...args) => {
+        issuedUids.push(args[3]);
+        return "agora-token";
+      },
+    };
+    const originalAppId = process.env.AGORA_APP_ID;
+    const originalCertificate = process.env.AGORA_APP_CERTIFICATE;
+    process.env.AGORA_APP_ID = "test-app-id";
+    process.env.AGORA_APP_CERTIFICATE = "test-certificate";
+
+    try {
+      const result = await generateAgoraTokenHandler(makeRequest({
+        channelName: "room-agora",
+        rtcUid: expectedRtcUid,
+      }), {firestore, rtcTokenBuilder});
+
+      assert.equal(result.token, "agora-token");
+      assert.equal(result.issuedForUid, "user-1");
+      assert.deepEqual(issuedUids, [expectedRtcUid]);
+    } finally {
+      if (originalAppId == null) {
+        delete process.env.AGORA_APP_ID;
+      } else {
+        process.env.AGORA_APP_ID = originalAppId;
+      }
+      if (originalCertificate == null) {
+        delete process.env.AGORA_APP_CERTIFICATE;
+      } else {
+        process.env.AGORA_APP_CERTIFICATE = originalCertificate;
+      }
+    }
+  });
+
+  it("rejects an RTC UID that does not match the authenticated user", async () => {
+    await assert.rejects(
+        generateAgoraTokenHandler(makeRequest({
+          channelName: "room-agora",
+          rtcUid: stableRtcUidFromUserId("another-user"),
+        })),
+        (error) => error?.code === "permission-denied",
+    );
+  });
+});
 
 // Apply Firestore FieldValue sentinels during a merge-set or update.
 function applyFieldValues(prev, data) {
@@ -290,6 +348,7 @@ function createFirestoreDouble(initialUsers = {}) {
           const buildSnapshot = (entries) => {
             const docs = entries.map(([k, v]) => ({
               id: k,
+              exists: true,
               ref: createDocRef(name, k),
               data: () => ({...v}),
             }));
@@ -428,15 +487,32 @@ describe("grabMicHandler", () => {
 });
 
 describe("Stripe entitlement lifecycle", () => {
+  function stripePaymentIntent(id, status) {
+    return {
+      paymentIntents: {
+        async retrieve(paymentIntentId) {
+          assert.equal(paymentIntentId, id);
+          return {id, status};
+        },
+      },
+    };
+  }
+
   it("grants VIP for a paid premium checkout", async () => {
     const firestore = createFirestoreDouble({"user-1": {uid: "user-1"}});
     const result = await handleCheckoutSessionCompleted({
       id: "cs_paid",
+      payment_intent: "pi_paid",
       payment_status: "paid",
       amount_total: 999,
       currency: "usd",
       metadata: {userId: "user-1", productType: "premium_access"},
-    }, {firestore, eventId: "evt_paid", eventType: "checkout.session.completed"});
+    }, {
+      firestore,
+      stripeClient: stripePaymentIntent("pi_paid", "succeeded"),
+      eventId: "evt_paid",
+      eventType: "checkout.session.completed",
+    });
 
     assert.deepEqual(result, {
       creditedCoins: 0,
@@ -452,9 +528,14 @@ describe("Stripe entitlement lifecycle", () => {
     const firestore = createFirestoreDouble({"user-1": {uid: "user-1"}});
     const result = await handleCheckoutSessionCompleted({
       id: "cs_unpaid",
+      payment_intent: "pi_unpaid",
       payment_status: "unpaid",
       metadata: {userId: "user-1", productType: "premium_access"},
-    }, {firestore, eventId: "evt_unpaid"});
+    }, {
+      firestore,
+      stripeClient: stripePaymentIntent("pi_unpaid", "succeeded"),
+      eventId: "evt_unpaid",
+    });
 
     assert.equal(result.premiumApplied, false);
     const user = await firestore.collection("users").doc("user-1").get();
@@ -465,16 +546,19 @@ describe("Stripe entitlement lifecycle", () => {
     const firestore = createFirestoreDouble({"user-1": {uid: "user-1"}});
     const session = {
       id: "cs_replayed",
+      payment_intent: "pi_replayed",
       payment_status: "paid",
       metadata: {userId: "user-1", productType: "premium_access"},
     };
 
     await handleCheckoutSessionCompleted(session, {
       firestore,
+      stripeClient: stripePaymentIntent("pi_replayed", "succeeded"),
       eventId: "evt_original",
     });
     const replay = await handleCheckoutSessionCompleted(session, {
       firestore,
+      stripeClient: stripePaymentIntent("pi_replayed", "succeeded"),
       eventId: "evt_replay",
     });
 
@@ -485,35 +569,180 @@ describe("Stripe entitlement lifecycle", () => {
     });
   });
 
-  it("revokes VIP once for a fully refunded checkout", async () => {
+  it("does not grant VIP or coins for unsettled PaymentIntents", async () => {
+    const vipFirestore = createFirestoreDouble({"user-vip": {uid: "user-vip"}});
+    const vipResult = await handleCheckoutSessionCompleted({
+      id: "cs_processing",
+      payment_intent: "pi_processing",
+      payment_status: "paid",
+      metadata: {userId: "user-vip", productType: "premium_access"},
+    }, {
+      firestore: vipFirestore,
+      stripeClient: stripePaymentIntent("pi_processing", "processing"),
+      eventId: "evt_processing",
+    });
+
+    assert.equal(vipResult.premiumApplied, false);
+    const vipUser = await vipFirestore.collection("users").doc("user-vip").get();
+    assert.equal(vipUser.data().entitlements, undefined);
+
+    const settledVipResult = await handleCheckoutSessionCompleted({
+      id: "cs_processing",
+      payment_intent: "pi_processing",
+      payment_status: "paid",
+      metadata: {userId: "user-vip", productType: "premium_access"},
+    }, {
+      firestore: vipFirestore,
+      stripeClient: stripePaymentIntent("pi_processing", "succeeded"),
+      eventId: "evt_processing_succeeded",
+      eventType: "checkout.session.async_payment_succeeded",
+    });
+    assert.equal(settledVipResult.premiumApplied, true);
+
+    const coinFirestore = createFirestoreDouble({
+      "user-coins": {uid: "user-coins", balance: 10, coinBalance: 10},
+    });
+    const coinResult = await handleCheckoutSessionCompleted({
+      id: "cs_requires_capture",
+      payment_intent: "pi_requires_capture",
+      payment_status: "paid",
+      metadata: {
+        userId: "user-coins",
+        productType: "coin_package",
+        coins: "350",
+      },
+    }, {
+      firestore: coinFirestore,
+      stripeClient: stripePaymentIntent(
+          "pi_requires_capture",
+          "requires_capture",
+      ),
+      eventId: "evt_requires_capture",
+    });
+
+    assert.equal(coinResult.creditedCoins, 0);
+    const coinUser = await coinFirestore
+        .collection("users")
+        .doc("user-coins")
+        .get();
+    assert.equal(coinUser.data().coinBalance, 10);
+  });
+
+  it("records partial refunds without revoking VIP, then revokes a full refund", async () => {
     const firestore = createFirestoreDouble({"user-1": {uid: "user-1"}});
     await handleCheckoutSessionCompleted({
       id: "cs_refunded",
+      payment_intent: "pi_refunded",
       payment_status: "paid",
+      amount_total: 999,
       metadata: {userId: "user-1", productType: "premium_access"},
-    }, {firestore, eventId: "evt_purchase"});
-
-    const charge = {
-      id: "ch_refunded",
-      metadata: {checkoutSessionId: "cs_refunded"},
-    };
-    const refund = await handleChargeRefunded(charge, {
+    }, {
       firestore,
-      eventId: "evt_refund",
+      stripeClient: stripePaymentIntent("pi_refunded", "succeeded"),
+      eventId: "evt_purchase",
+    });
+
+    const partialRefund = await handleChargeRefunded({
+      id: "ch_refunded",
+      payment_intent: "pi_refunded",
+      amount: 999,
+      amount_refunded: 300,
+      refunded: false,
+      metadata: {},
+    }, {
+      firestore,
+      eventId: "evt_partial_refund",
       eventType: "charge.refunded",
     });
-    const replay = await handleChargeRefunded(charge, {
+    assert.deepEqual(partialRefund, {
+      revoked: false,
+      reason: "partial_refund",
+      userId: "user-1",
+    });
+    let user = await firestore.collection("users").doc("user-1").get();
+    assert.equal(user.data().entitlements.vip.active, true);
+    let purchase = await firestore
+        .collection("entitlement_events")
+        .doc("stripe_cs_refunded")
+        .get();
+    assert.equal(purchase.data().paymentIntentId, "pi_refunded");
+    assert.equal(purchase.data().amountRefunded, 300);
+    assert.equal(purchase.data().refundStatus, "partial");
+
+    const fullCharge = {
+      id: "ch_refunded",
+      payment_intent: "pi_refunded",
+      amount: 999,
+      amount_refunded: 999,
+      refunded: true,
+      metadata: {},
+    };
+    const refund = await handleChargeRefunded(fullCharge, {
       firestore,
-      eventId: "evt_refund",
+      eventId: "evt_full_refund",
+      eventType: "charge.refunded",
+    });
+    const replay = await handleChargeRefunded(fullCharge, {
+      firestore,
+      eventId: "evt_full_refund",
       eventType: "charge.refunded",
     });
 
     assert.deepEqual(refund, {revoked: true, userId: "user-1"});
     assert.deepEqual(replay, {revoked: false, reason: "deduplicated"});
-    const user = await firestore.collection("users").doc("user-1").get();
+    user = await firestore.collection("users").doc("user-1").get();
     assert.equal(user.data().entitlements.vip.active, false);
     assert.equal(user.data().entitlements.vip.revokeReason, "refund");
+    purchase = await firestore
+        .collection("entitlement_events")
+        .doc("stripe_cs_refunded")
+        .get();
+    assert.equal(purchase.data().amountRefunded, 999);
+    assert.equal(purchase.data().refundStatus, "full");
   });
+});
+
+describe("Stripe PaymentIntent settlement", () => {
+  for (const status of ["processing", "requires_capture"]) {
+    it(`does not record a completed transaction for ${status}`, async () => {
+      const firestore = createFirestoreDouble();
+      const stripeClient = {
+        paymentIntents: {
+          async retrieve() {
+            return {
+              id: `pi_${status}`,
+              status,
+              amount: 500,
+              metadata: {
+                senderId: "user-1",
+                recipientId: "user-2",
+                amount: "5",
+              },
+            };
+          },
+        },
+      };
+
+      await assert.rejects(
+          recordStripePaymentSuccessHandler(makeRequest({
+            recipientId: "user-2",
+            amount: 5,
+            paymentIntentId: `pi_${status}`,
+            idempotencyKey: `payment-${status}`,
+          }), {
+            firestore,
+            stripeClient,
+            forceStripeVerification: true,
+          }),
+          (error) => error?.code === "failed-precondition",
+      );
+
+      const transactions = await firestore.collection("transactions")
+          .where("paymentIntentId", "==", `pi_${status}`)
+          .get();
+      assert.equal(transactions.empty, true);
+    });
+  }
 });
 
 describe("adminSetEntitlementHandler", () => {
