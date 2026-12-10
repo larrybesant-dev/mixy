@@ -92,7 +92,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                 if (isVerified) {
                   return _StatusBanner(
                     icon: Icons.verified,
-                    color: const Color(0xFFC45E7A),
+                    color: const Color(0xFFFF2E93),
                     title: 'You are verified!',
                     subtitle: 'Your account has the verified badge.',
                   );
@@ -285,7 +285,7 @@ class _ExistingRequestView extends StatelessWidget {
     final (icon, color, title, subtitle) = switch (status) {
       'approved' => (
         Icons.verified,
-        const Color(0xFFC45E7A),
+        const Color(0xFFFF2E93),
         'Request approved',
         'You have been granted verified status.',
       ),
@@ -298,7 +298,7 @@ class _ExistingRequestView extends StatelessWidget {
       ),
       _ => (
         Icons.hourglass_top_outlined,
-        const Color(0xFFFFB74D),
+        const Color(0xFF7B61FF),
         'Request pending',
         'Your request is under review. This usually takes 3–5 business days.',
       ),

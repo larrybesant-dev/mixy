@@ -11,16 +11,17 @@ import 'package:mixvy/shared/widgets/app_page_scaffold.dart';
 import 'package:mixvy/widgets/brand_ui_kit.dart';
 
 // ── Brand tokens (mirrors mixvy_login_screen.dart) ────────────────────────────
-const _rSurface = Color(0xFF0B0B0B);
-const _rSurfaceHigh = Color(0xFF1C1617);
-const _rSurfaceCard = Color(0xFF161012);
-const _rPrimary = Color(0xFFD4AF37);
-const _rPrimaryDim = Color(0xFF9A7B1A);
-const _rSecondary = Color(0xFF781E2B);
-const _rSecondaryBright = Color(0xFF9B2535);
-const _rOnSurface = Color(0xFFF7EDE2);
-const _rOnVariant = Color(0xFFAD9585);
-const _rGoldBorder = Color(0x40D4AF37);
+const _rSurface = Color(0xFF0B0D14);
+const _rSurfaceHigh = Color(0xFF141826);
+const _rSurfaceCard = Color(0xFF141826);
+const _rPrimary = Color(0xFF00E5FF);
+const _rPrimaryDim = Color(0xFF7B61FF);
+const _rSecondary = Color(0xFFFF2E93);
+const _rSecondaryBright = Color(0xFFFF2E93);
+const _rSuccess = Color(0xFF22C55E);
+const _rOnSurface = Color(0xFFF8FAFC);
+const _rOnVariant = Color(0xFFA8B0C2);
+const _rAccentBorder = Color(0x4000E5FF);
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -96,7 +97,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
         opacity: _fadeAnim,
         child: Stack(
           children: [
-            // Ambient gold blob — top-right
+            // Ambient magenta blob — top-right
             Positioned(
               top: -120,
               right: -120,
@@ -147,10 +148,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
           height: 8,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: _rSecondary,
+            color: _rSuccess,
             boxShadow: [
               BoxShadow(
-                color: _rSecondary.withAlpha(80),
+                color: _rSuccess.withAlpha(80),
                 blurRadius: 6,
                 spreadRadius: 2,
               ),
@@ -163,7 +164,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
           style: GoogleFonts.raleway(
             fontSize: 10,
             fontWeight: FontWeight.w500,
-            color: _rSecondary,
+            color: _rSuccess,
             letterSpacing: 1.2,
           ),
         ),
@@ -338,7 +339,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
           decoration: BoxDecoration(
             color: _rSurfaceCard.withAlpha(200),
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: _rGoldBorder),
+            border: Border.all(color: _rAccentBorder),
           ),
           child: Form(
             key: _formKey,
@@ -471,8 +472,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
 
                   const SizedBox(height: 20),
 
-                  // ── CREATE ACCOUNT — gold solid button ───────────────
-                  _goldSolidButton(
+                  // ── CREATE ACCOUNT — brand gradient button ──────────
+                  _gradientButton(
                     onPressed: isLoading ? null : _register,
                     child: isLoading
                         ? const SizedBox(
@@ -496,8 +497,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
 
                   const SizedBox(height: 12),
 
-                  // ── SIGN IN — gold outline button ─────────────────────
-                  _goldOutlineButton(
+                  // ── SIGN IN — cyan outline button ────────────────────
+                  _accentOutlineButton(
                     onPressed: isLoading ? null : () => context.go('/auth'),
                     label: 'ALREADY HAVE AN ACCOUNT',
                   ),
@@ -571,8 +572,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     );
   }
 
-  // ── gold solid button ─────────────────────────────────────────────────────
-  Widget _goldSolidButton({
+  Widget _gradientButton({
     required VoidCallback? onPressed,
     required Widget child,
   }) {
@@ -585,7 +585,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
               gradient: onPressed == null
                   ? null
                   : const LinearGradient(
-                      colors: [_rPrimary, _rPrimaryDim],
+                      colors: [_rPrimary, _rPrimaryDim, _rSecondary],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -619,8 +619,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     );
   }
 
-  // ── gold outline button ───────────────────────────────────────────────────
-  Widget _goldOutlineButton({
+  Widget _accentOutlineButton({
     required VoidCallback? onPressed,
     required String label,
   }) {
@@ -630,7 +629,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
           side: BorderSide(
-            color: onPressed == null ? _rGoldBorder : _rPrimary.withAlpha(120),
+            color:
+                onPressed == null ? _rAccentBorder : _rPrimary.withAlpha(120),
             width: 1.5,
           ),
           shape: RoundedRectangleBorder(
@@ -654,7 +654,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
   Widget _orDivider() {
     return Row(
       children: [
-        const Expanded(child: Divider(color: _rGoldBorder, thickness: 1)),
+        const Expanded(child: Divider(color: _rAccentBorder, thickness: 1)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Text(
@@ -662,7 +662,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
             style: GoogleFonts.raleway(fontSize: 11, color: _rOnVariant),
           ),
         ),
-        const Expanded(child: Divider(color: _rGoldBorder, thickness: 1)),
+        const Expanded(child: Divider(color: _rAccentBorder, thickness: 1)),
       ],
     );
   }

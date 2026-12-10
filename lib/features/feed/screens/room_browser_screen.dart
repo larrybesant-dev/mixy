@@ -26,15 +26,15 @@ class RoomBrowserScreen extends ConsumerStatefulWidget {
 class _RoomBrowserScreenState extends ConsumerState<RoomBrowserScreen> {
   static const List<({String label, String emoji, String? value})> _categories =
       [
-        (label: 'All Rooms', emoji: '✨', value: null),
-        (label: 'Music', emoji: '🎵', value: 'music'),
-        (label: 'Talk', emoji: '💬', value: 'talk'),
-        (label: 'Gaming', emoji: '🎮', value: 'gaming'),
-        (label: 'Dance', emoji: '💃', value: 'dance'),
-        (label: 'Dating', emoji: '💕', value: 'dating'),
-        (label: 'Study', emoji: '📚', value: 'study'),
-        (label: 'Art', emoji: '🎨', value: 'art'),
-      ];
+    (label: 'All Rooms', emoji: '✨', value: null),
+    (label: 'Music', emoji: '🎵', value: 'music'),
+    (label: 'Talk', emoji: '💬', value: 'talk'),
+    (label: 'Gaming', emoji: '🎮', value: 'gaming'),
+    (label: 'Dance', emoji: '💃', value: 'dance'),
+    (label: 'Dating', emoji: '💕', value: 'dating'),
+    (label: 'Study', emoji: '📚', value: 'study'),
+    (label: 'Art', emoji: '🎨', value: 'art'),
+  ];
 
   String? _selectedCategory;
   bool _showGrid = false;
@@ -118,9 +118,9 @@ class _CategoryDirectory extends StatelessWidget {
   final void Function(String? value) onCategorySelected;
 
   static const Map<String?, List<Color>> _gradients = {
-    null: [Color(0xFF1A1210), Color(0xFF3D2B10), Color(0xFFD4A853)],
-    'music': [Color(0xFF140D14), Color(0xFF3A0F28), Color(0xFFC45E7A)],
-    'talk': [Color(0xFF110E0A), Color(0xFF332208), Color(0xFFFFB74D)],
+    null: [VelvetNoir.surface, VelvetNoir.neonViolet, VelvetNoir.primary],
+    'music': [VelvetNoir.surface, VelvetNoir.neonViolet, VelvetNoir.secondary],
+    'talk': [VelvetNoir.surface, VelvetNoir.primary, VelvetNoir.neonViolet],
     'gaming': [Color(0xFF0B1410), Color(0xFF0D3020), Color(0xFF4CAF50)],
     'dance': [Color(0xFF140A14), Color(0xFF350A30), Color(0xFFFF6EB4)],
     'dating': [Color(0xFF140A0D), Color(0xFF3D0A1A), Color(0xFFFF6E84)],
@@ -129,9 +129,9 @@ class _CategoryDirectory extends StatelessWidget {
   };
 
   static const Map<String?, Color> _accents = {
-    null: Color(0xFFD4A853),
-    'music': Color(0xFFC45E7A),
-    'talk': Color(0xFFFFB74D),
+    null: Color(0xFF00E5FF),
+    'music': Color(0xFFFF2E93),
+    'talk': Color(0xFF7B61FF),
     'gaming': Color(0xFF4CAF50),
     'dance': Color(0xFFFF6EB4),
     'dating': Color(0xFFFF6E84),
@@ -149,7 +149,7 @@ class _CategoryDirectory extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 60, 20, 24),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
-                colors: [Color(0xFF1B1216), VelvetNoir.surface],
+                colors: [VelvetNoir.surfaceHigh, VelvetNoir.surface],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
@@ -268,15 +268,11 @@ class _GoLiveBanner extends StatelessWidget {
       child: Container(
         height: 88,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF2A1800), Color(0xFF6B3D00), Color(0xFFD4A853)],
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-          ),
+          gradient: VelvetNoir.primaryGradient,
           borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFFD4A853).withValues(alpha: 0.22),
+              color: const Color(0xFF00E5FF).withValues(alpha: 0.22),
               blurRadius: 24,
               offset: const Offset(0, 8),
             ),
@@ -493,17 +489,18 @@ class _CategoryCard extends StatelessWidget {
 // Swapped to keepAlive to avoid aggressive stream cancellation during screen filter swaps
 final _roomsByCategoryProvider = StreamProvider.autoDispose
     .family<List<RoomModel>, String?>((ref, category) {
-      ref.keepAlive();
-      return ref
-          .read(roomServiceProvider)
-          .watchLiveRoomsByCategory(category: category, limit: 50)
-          .timeout(
-            const Duration(seconds: 5),
-            onTimeout: (sink) {
-              sink.addError(TimeoutException('Connection dropped or timed out while fetching live rooms. Check your internet connectivity.'));
-            },
-          );
-    });
+  ref.keepAlive();
+  return ref
+      .read(roomServiceProvider)
+      .watchLiveRoomsByCategory(category: category, limit: 50)
+      .timeout(
+    const Duration(seconds: 5),
+    onTimeout: (sink) {
+      sink.addError(TimeoutException(
+          'Connection dropped or timed out while fetching live rooms. Check your internet connectivity.'));
+    },
+  );
+});
 
 class _RoomListView extends ConsumerWidget {
   const _RoomListView({
@@ -532,7 +529,7 @@ class _RoomListView extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(8, 52, 16, 16),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
-                colors: [Color(0xFF1B1216), VelvetNoir.surface],
+                colors: [VelvetNoir.surfaceHigh, VelvetNoir.surface],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
@@ -663,9 +660,9 @@ class _RoomListView extends ConsumerWidget {
                         onPressed: () async {
                           final allowed =
                               await GuestAuthGate.requireRoomCreation(
-                                context,
-                                ref,
-                              );
+                            context,
+                            ref,
+                          );
                           if (!allowed || !context.mounted) return;
                           context.go('/rooms/create');
                         },

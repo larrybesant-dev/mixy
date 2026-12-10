@@ -101,7 +101,7 @@ class _OnMicPanelState extends ConsumerState<OnMicPanel>
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFFD4AF37).withValues(
+                      color: const Color(0xFF00E5FF).withValues(
                         alpha: 0.15 + (glowIntensity * 0.25),
                       ),
                       blurRadius: 12 + (glowIntensity * 8),
@@ -118,8 +118,8 @@ class _OnMicPanelState extends ConsumerState<OnMicPanel>
                       'ON STAGE',
                       style: TextStyle(
                         color: Color.lerp(
-                          const Color(0xFFD4A853),
-                          const Color(0xFFD4AF37),
+                          const Color(0xFF00E5FF),
+                          const Color(0xFF00E5FF),
                           glowIntensity * 0.3,
                         ),
                         fontSize: 10,
@@ -138,13 +138,13 @@ class _OnMicPanelState extends ConsumerState<OnMicPanel>
                               vertical: 1,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF9B2535).withValues(
+                              color: const Color(0xFFFF2E93).withValues(
                                 alpha: 0.35 + (pulseValue * 0.25),
                               ),
                               borderRadius: BorderRadius.circular(8),
                               boxShadow: [
                                 BoxShadow(
-                                  color: const Color(0xFF9B2535).withValues(
+                                  color: const Color(0xFFFF2E93).withValues(
                                     alpha: 0.20 + (pulseValue * 0.15),
                                   ),
                                   blurRadius: 6 + (pulseValue * 4),
@@ -173,12 +173,12 @@ class _OnMicPanelState extends ConsumerState<OnMicPanel>
               padding: EdgeInsets.fromLTRB(14, 10, 14, 12),
               child: Row(
                 children: [
-                  Icon(Icons.mic_none, color: Color(0x60D4A853), size: 14),
+                  Icon(Icons.mic_none, color: Color(0x6000E5FF), size: 14),
                   SizedBox(width: 6),
                   Text(
                     'Stage is open',
                     style: TextStyle(
-                      color: Color(0x80D4A853),
+                      color: Color(0x8000E5FF),
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
                       fontStyle: FontStyle.italic,
@@ -260,7 +260,7 @@ class _PulsingMicIconState extends State<_PulsingMicIcon>
   Widget build(BuildContext context) {
     return FadeTransition(
       opacity: _opacity,
-      child: const Icon(Icons.mic, color: Color(0xFFC45E7A), size: 14),
+      child: const Icon(Icons.mic, color: Color(0xFFFF2E93), size: 14),
     );
   }
 }

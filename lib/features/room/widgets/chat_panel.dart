@@ -140,7 +140,7 @@ class _ChatPanelState extends ConsumerState<ChatPanel> {
   @override
   Widget build(BuildContext context) {
     const npSurfaceLow = Color(0xFF10131A);
-    const npOnVariant = Color(0xFFB09080);
+    const npOnVariant = Color(0xFFA8B0C2);
 
     if (widget.messages.length != _lastCount) {
       _lastCount = widget.messages.length;
@@ -225,7 +225,7 @@ class _ChatPanelState extends ConsumerState<ChatPanel> {
               child: Padding(
                 padding: const EdgeInsets.only(right: 12, bottom: 8),
                 child: FloatingActionButton.small(
-                  backgroundColor: const Color(0xFFD4A853),
+                  backgroundColor: const Color(0xFF00E5FF),
                   onPressed: () {
                     setState(() => _userHasScrolledUp = false);
                     _scrollToBottom();
@@ -353,19 +353,19 @@ class _ChatPanelState extends ConsumerState<ChatPanel> {
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(20),
                             borderSide: const BorderSide(
-                              color: Color(0x30D4A853),
+                              color: Color(0x3000E5FF),
                             ),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(20),
                             borderSide: const BorderSide(
-                              color: Color(0x30D4A853),
+                              color: Color(0x3000E5FF),
                             ),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(20),
                             borderSide: const BorderSide(
-                              color: Color(0xFFD4A853),
+                              color: Color(0xFF00E5FF),
                             ),
                           ),
                           filled: true,
@@ -386,7 +386,7 @@ class _ChatPanelState extends ConsumerState<ChatPanel> {
                       height: 36,
                       child: FilledButton(
                         style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFD4A853),
+                          backgroundColor: const Color(0xFF00E5FF),
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           minimumSize: Size.zero,
                         ),

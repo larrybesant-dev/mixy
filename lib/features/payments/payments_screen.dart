@@ -368,20 +368,20 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
       avatar: Icon(
         enabled ? Icons.check_circle_outline : Icons.radio_button_unchecked,
         size: 18,
-        color: enabled ? const Color(0xFFD4AF37) : const Color(0xFFAD9585),
+        color: enabled ? const Color(0xFF00E5FF) : const Color(0xFFA8B0C2),
       ),
       label: Text(
         label,
         style: TextStyle(
-          color: enabled ? const Color(0xFFD4AF37) : const Color(0xFFAD9585),
+          color: enabled ? const Color(0xFF00E5FF) : const Color(0xFFA8B0C2),
           fontWeight: enabled ? FontWeight.w600 : FontWeight.normal,
         ),
       ),
       backgroundColor: const Color(0xFF1A1416),
       side: BorderSide(
         color: enabled
-            ? const Color(0xFFD4AF37).withValues(alpha: 0.40)
-            : const Color(0xFFAD9585).withValues(alpha: 0.25),
+            ? const Color(0xFF00E5FF).withValues(alpha: 0.40)
+            : const Color(0xFFA8B0C2).withValues(alpha: 0.25),
       ),
     );
   }
@@ -411,19 +411,19 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
       backgroundColor: const Color(0xFF0D0A0C),
       appBar: AppBar(
         backgroundColor: const Color(0xFF110D0F),
-        foregroundColor: const Color(0xFFF7EDE2),
+        foregroundColor: const Color(0xFFF8FAFC),
         elevation: 0,
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(
             height: 1,
-            color: const Color(0xFFD4AF37).withValues(alpha: 0.20),
+            color: const Color(0xFF00E5FF).withValues(alpha: 0.20),
           ),
         ),
         title: Text(
           'Payments',
           style: GoogleFonts.playfairDisplay(
-            color: const Color(0xFFD4AF37),
+            color: const Color(0xFF00E5FF),
             fontWeight: FontWeight.w700,
             fontSize: 20,
             letterSpacing: 0.5,
@@ -574,7 +574,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
           Text(
             'Wallet',
             style: GoogleFonts.playfairDisplay(
-              color: const Color(0xFFD4AF37),
+              color: const Color(0xFF00E5FF),
               fontWeight: FontWeight.w700,
               fontSize: 20,
             ),
@@ -922,48 +922,48 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
                 label: const Text(
                   '10',
                   style: TextStyle(
-                    color: Color(0xFFD4AF37),
+                    color: Color(0xFF00E5FF),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 backgroundColor: const Color(0xFF1A1416),
-                side: const BorderSide(color: Color(0xFFD4AF37), width: 1.0),
+                side: const BorderSide(color: Color(0xFF00E5FF), width: 1.0),
                 onPressed: () => _setQuickAmount(10),
               ),
               ActionChip(
                 label: const Text(
                   '25',
                   style: TextStyle(
-                    color: Color(0xFFD4AF37),
+                    color: Color(0xFF00E5FF),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 backgroundColor: const Color(0xFF1A1416),
-                side: const BorderSide(color: Color(0xFFD4AF37), width: 1.0),
+                side: const BorderSide(color: Color(0xFF00E5FF), width: 1.0),
                 onPressed: () => _setQuickAmount(25),
               ),
               ActionChip(
                 label: const Text(
                   '50',
                   style: TextStyle(
-                    color: Color(0xFFD4AF37),
+                    color: Color(0xFF00E5FF),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 backgroundColor: const Color(0xFF1A1416),
-                side: const BorderSide(color: Color(0xFFD4AF37), width: 1.0),
+                side: const BorderSide(color: Color(0xFF00E5FF), width: 1.0),
                 onPressed: () => _setQuickAmount(50),
               ),
               ActionChip(
                 label: const Text(
                   '100',
                   style: TextStyle(
-                    color: Color(0xFFD4AF37),
+                    color: Color(0xFF00E5FF),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 backgroundColor: const Color(0xFF1A1416),
-                side: const BorderSide(color: Color(0xFFD4AF37), width: 1.0),
+                side: const BorderSide(color: Color(0xFF00E5FF), width: 1.0),
                 onPressed: () => _setQuickAmount(100),
               ),
             ],
@@ -977,7 +977,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
                       ? null
                       : () => _submit(requestOnly: false),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFD4AF37),
+                    backgroundColor: const Color(0xFF00E5FF),
                     foregroundColor: const Color(0xFF0D0A0C),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(999),
@@ -1009,9 +1009,9 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
                       ? null
                       : () => _submit(requestOnly: true),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFD4AF37),
+                    foregroundColor: const Color(0xFF00E5FF),
                     side: const BorderSide(
-                      color: Color(0xFFD4AF37),
+                      color: Color(0xFF00E5FF),
                       width: 1.2,
                     ),
                     shape: RoundedRectangleBorder(
@@ -1041,7 +1041,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
           Text(
             'Recent Transactions',
             style: GoogleFonts.playfairDisplay(
-              color: const Color(0xFFD4AF37),
+              color: const Color(0xFF00E5FF),
               fontWeight: FontWeight.w700,
               fontSize: 20,
             ),
@@ -1065,8 +1065,8 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
                           leading: Icon(
                             isSent ? Icons.call_made : Icons.call_received,
                             color: isSent
-                                ? const Color(0xFF9B2535)
-                                : const Color(0xFFD4AF37),
+                                ? const Color(0xFFFF2E93)
+                                : const Color(0xFF00E5FF),
                           ),
                           title: Text(
                             '${isSent ? '-' : '+'}${tx.amount.toStringAsFixed(2)}',

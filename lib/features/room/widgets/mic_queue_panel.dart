@@ -98,15 +98,15 @@ class _MicQueuePanelState extends ConsumerState<MicQueuePanel> {
     final seconds = expiresAt.difference(DateTime.now()).inSeconds;
     if (seconds <= 30) return const Color(0xFFFF6E84);
     if (seconds <= 90) return const Color(0xFFFFA040);
-    return const Color(0xFFC45E7A);
+    return const Color(0xFFFF2E93);
   }
 
   @override
   Widget build(BuildContext context) {
     const npSurfaceContainer = Color(0xFF161A21);
     const npSurfaceHigh = Color(0xFF241820);
-    const npPrimary = Color(0xFFD4A853);
-    const npOnVariant = Color(0xFFB09080);
+    const npPrimary = Color(0xFF00E5FF);
+    const npOnVariant = Color(0xFFA8B0C2);
 
     final requestsAsync = ref.watch(
       roomMicAccessRequestsProvider(widget.roomId),
@@ -157,7 +157,7 @@ class _MicQueuePanelState extends ConsumerState<MicQueuePanel> {
                   children: [
                     const Icon(
                       Icons.waving_hand_outlined,
-                      color: Color(0xFFD4A853),
+                      color: Color(0xFF00E5FF),
                       size: 13,
                     ),
                     const SizedBox(width: 6),
@@ -165,7 +165,7 @@ class _MicQueuePanelState extends ConsumerState<MicQueuePanel> {
                       child: Text(
                         'WAITING TO SPEAK',
                         style: TextStyle(
-                          color: Color(0xFFD4A853),
+                          color: Color(0xFF00E5FF),
                           fontSize: 9,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 1.2,
@@ -178,13 +178,13 @@ class _MicQueuePanelState extends ConsumerState<MicQueuePanel> {
                         vertical: 1,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0x50D4A853),
+                        color: const Color(0x5000E5FF),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         '${pending.length}',
                         style: const TextStyle(
-                          color: Color(0xFFD4A853),
+                          color: Color(0xFF00E5FF),
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
                         ),
@@ -329,7 +329,7 @@ class _MicQueuePanelState extends ConsumerState<MicQueuePanel> {
                               const SizedBox(width: 8),
                               _IconBtn(
                                 icon: Icons.keyboard_arrow_up_rounded,
-                                color: const Color(0xFFD4A853),
+                                color: const Color(0xFF00E5FF),
                                 tooltip: 'Promote in queue',
                                 onTap: () async {
                                   await widget.onPromote?.call(req);
@@ -338,7 +338,7 @@ class _MicQueuePanelState extends ConsumerState<MicQueuePanel> {
                               const SizedBox(width: 2),
                               _IconBtn(
                                 icon: Icons.keyboard_arrow_down_rounded,
-                                color: const Color(0xFFB09080),
+                                color: const Color(0xFFA8B0C2),
                                 tooltip: 'Demote in queue',
                                 onTap: () async {
                                   await widget.onDemote?.call(req);

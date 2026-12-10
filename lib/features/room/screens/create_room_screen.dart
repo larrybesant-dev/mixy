@@ -18,11 +18,11 @@ const _surface = Color(0xFF0D0A0C);
 const _surfaceHigh = Color(0xFF241820);
 const _surfaceHighest = Color(0xFF2A1C23);
 const _surfaceLow = Color(0xFF10131A);
-const _primary = Color(0xFFD4A853);
-const _primaryDim = Color(0xFF8C6020);
-const _secondary = Color(0xFFC45E7A);
+const _primary = Color(0xFF00E5FF);
+const _primaryDim = Color(0xFF7B61FF);
+const _secondary = Color(0xFFFF2E93);
 const _onSurface = Color(0xFFF2EBE0);
-const _onVariant = Color(0xFFB09080);
+const _onVariant = Color(0xFFA8B0C2);
 const _ghost = Color(0x1A73757D);
 
 enum _RoomMode { audio, video }
@@ -132,7 +132,7 @@ class _CreateRoomScreenState extends ConsumerState<CreateRoomScreen> {
               content: Text(
                 'Room scheduled! It will appear in Upcoming Rooms.',
               ),
-              backgroundColor: Color(0xFF8C6020),
+              backgroundColor: Color(0xFF7B61FF),
             ),
           );
           context.pop();
@@ -510,7 +510,7 @@ class _CreateRoomScreenState extends ConsumerState<CreateRoomScreen> {
         decoration: BoxDecoration(
           gradient: selected
               ? const LinearGradient(
-                  colors: [_primary, _primaryDim],
+                  colors: [_primary, _primaryDim, _secondary],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 )
@@ -621,7 +621,7 @@ class _CreateRoomScreenState extends ConsumerState<CreateRoomScreen> {
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
-                    colors: [_primary, _primaryDim],
+                    colors: [_primary, _primaryDim, _secondary],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
@@ -666,7 +666,7 @@ class _CreateRoomScreenState extends ConsumerState<CreateRoomScreen> {
             decoration: BoxDecoration(
               gradient: selected
                   ? const LinearGradient(
-                      colors: [_primary, _primaryDim],
+                      colors: [_primary, _primaryDim, _secondary],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     )
@@ -766,7 +766,7 @@ class _CreateRoomScreenState extends ConsumerState<CreateRoomScreen> {
                   decoration: BoxDecoration(
                     gradient: !_scheduleMode
                         ? const LinearGradient(
-                            colors: [_primary, _primaryDim],
+                            colors: [_primary, _primaryDim, _secondary],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           )
@@ -809,7 +809,7 @@ class _CreateRoomScreenState extends ConsumerState<CreateRoomScreen> {
                   decoration: BoxDecoration(
                     gradient: _scheduleMode
                         ? const LinearGradient(
-                            colors: [_primary, _primaryDim],
+                            colors: [_primary, _primaryDim, _secondary],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           )
@@ -985,7 +985,7 @@ class _CreateRoomScreenState extends ConsumerState<CreateRoomScreen> {
                     borderRadius: BorderRadius.circular(14),
                     gradient: _thumbnailUrl == null
                         ? const LinearGradient(
-                            colors: [_primary, _primaryDim],
+                            colors: [_primary, _primaryDim, _secondary],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           )
@@ -1070,7 +1070,7 @@ class _CreateRoomScreenState extends ConsumerState<CreateRoomScreen> {
                     gradient: _isCreating
                         ? null
                         : const LinearGradient(
-                            colors: [_primary, _primaryDim],
+                            colors: [_primary, _primaryDim, _secondary],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),

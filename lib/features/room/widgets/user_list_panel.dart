@@ -117,7 +117,7 @@ class _UserListPanelState extends State<UserListPanel> {
           _sectionHeader(
             label: 'ON CAM / TALKING NOW',
             count: onCam.length,
-            color: const Color(0xFF9B2535),
+            color: const Color(0xFFFF2E93),
             icon: Icons.graphic_eq_rounded,
             expanded: _onCamExpanded,
             onToggle: () => setState(() => _onCamExpanded = !_onCamExpanded),
@@ -126,7 +126,7 @@ class _UserListPanelState extends State<UserListPanel> {
           _sectionHeader(
             label: 'MIC QUEUE',
             count: micQueue.length,
-            color: const Color(0xFFD4AF37),
+            color: const Color(0xFF00E5FF),
             icon: Icons.queue_rounded,
             expanded: _queueExpanded,
             onToggle: () => setState(() => _queueExpanded = !_queueExpanded),
@@ -135,7 +135,7 @@ class _UserListPanelState extends State<UserListPanel> {
           _sectionHeader(
             label: 'CHATTING / AUDIENCE',
             count: chatting.length,
-            color: const Color(0xFFB09080),
+            color: const Color(0xFFA8B0C2),
             icon: Icons.groups_2_outlined,
             expanded: _audienceExpanded,
             onToggle: () =>
@@ -302,7 +302,7 @@ class _UserListPanelState extends State<UserListPanel> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color:
-                              const Color(0xFFD4AF37).withValues(alpha: 0.28),
+                              const Color(0xFF00E5FF).withValues(alpha: 0.28),
                         ),
                       ),
                       child: Row(
@@ -361,7 +361,7 @@ class _UserListPanelState extends State<UserListPanel> {
       constraints: const BoxConstraints.tightFor(width: 28, height: 28),
       padding: EdgeInsets.zero,
       icon: Icon(icon, size: 15),
-      color: const Color(0xFFD4AF37),
+      color: const Color(0xFF00E5FF),
       disabledColor: const Color(0xFF6B7280),
     );
   }

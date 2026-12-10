@@ -206,8 +206,8 @@ class _RoomPanelLayoutState extends ConsumerState<RoomPanelLayout> {
 
   Widget _buildMobileLayout() {
     const npSurfaceHigh = Color(0xFF241820);
-    const npPrimary = Color(0xFFD4A853);
-    const npOnVariant = Color(0xFFB09080);
+    const npPrimary = Color(0xFF00E5FF);
+    const npOnVariant = Color(0xFFA8B0C2);
 
     final tabs = [
       (icon: Icons.videocam_outlined, label: 'Cams'),
@@ -292,7 +292,7 @@ class _ResizeDivider extends StatelessWidget {
       cursor: SystemMouseCursors.resizeColumn,
       child: GestureDetector(
         onHorizontalDragUpdate: (details) => onDelta(details.delta.dx),
-        child: Container(width: 4, color: const Color(0x20D4A853)),
+        child: Container(width: 4, color: const Color(0x2000E5FF)),
       ),
     );
   }
@@ -322,7 +322,7 @@ class _MinimizedTabButton extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 16, color: const Color(0xFFD4A853)),
+              Icon(icon, size: 16, color: const Color(0xFF00E5FF)),
               const SizedBox(height: 8),
               RotatedBox(
                 quarterTurns: 1,

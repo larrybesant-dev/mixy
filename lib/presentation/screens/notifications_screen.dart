@@ -134,7 +134,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       case 'speed_dating_match':
         return const Color(0xFFFF6EB4);
       case 'gift':
-        return const Color(0xFFFFB74D);
+        return const Color(0xFF7B61FF);
       case 'like':
         return VelvetNoir.error;
       case 'comment':

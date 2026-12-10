@@ -108,15 +108,15 @@ class MessageBubble extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: const Color(0x22D4A853),
-          border: Border.all(color: const Color(0x55D4A853)),
+          color: const Color(0x2200E5FF),
+          border: Border.all(color: const Color(0x5500E5FF)),
           borderRadius: BorderRadius.circular(6),
         ),
         child: Row(
           children: [
             const Icon(
               Icons.campaign_outlined,
-              color: Color(0xFFD4A853),
+              color: Color(0xFF00E5FF),
               size: 16,
             ),
             const SizedBox(width: 8),
@@ -144,13 +144,13 @@ class MessageBubble extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
           color: const Color(0x223A2B10),
-          border: Border.all(color: const Color(0x55D4A853)),
+          border: Border.all(color: const Color(0x5500E5FF)),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.lock_outline, size: 14, color: Color(0xFFD4A853)),
+            const Icon(Icons.lock_outline, size: 14, color: Color(0xFF00E5FF)),
             const SizedBox(width: 8),
             Expanded(
               child: Column(
@@ -159,7 +159,7 @@ class MessageBubble extends StatelessWidget {
                   Text(
                     safeSenderLabel,
                     style: const TextStyle(
-                      color: Color(0xFFD4A853),
+                      color: Color(0xFF00E5FF),
                       fontWeight: FontWeight.w700,
                       fontSize: 12,
                     ),
@@ -273,7 +273,7 @@ class MessageBubble extends StatelessWidget {
                           child: Icon(
                             Icons.videocam,
                             size: 14,
-                            color: Color(0xFFC45E7A),
+                            color: Color(0xFFFF2E93),
                           ),
                         ),
                       ),
@@ -310,17 +310,17 @@ class MessageBubble extends StatelessWidget {
                             vertical: 1,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0x33781E2B),
+                            color: const Color(0x33FF2E93),
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
-                              color: const Color(0x55781E2B),
+                              color: const Color(0x55FF2E93),
                             ),
                           ),
                           child: Text(
                             senderBadgeTitle!.trim(),
                             style: const TextStyle(
                               fontSize: 9,
-                              color: Color(0xFFF7EDE2),
+                              color: Color(0xFFF8FAFC),
                               fontWeight: FontWeight.w700,
                             ),
                           ),

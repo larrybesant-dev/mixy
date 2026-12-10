@@ -1842,9 +1842,9 @@ class _ReasonChip extends StatelessWidget {
   static Color _borderFor(String? tier) {
     switch (tier) {
       case 'Friends':
-        return const Color(0xFFD4AF37); // gold
+        return const Color(0xFF00E5FF); // gold
       case 'Momentum':
-        return const Color(0xFF9B2535); // wine
+        return const Color(0xFFFF2E93); // wine
       case 'Hot':
         return const Color(0xFFE07A5F); // warm orange
       case 'Fresh':
@@ -1857,7 +1857,7 @@ class _ReasonChip extends StatelessWidget {
   static Color _textFor(String? tier) {
     switch (tier) {
       case 'Friends':
-        return const Color(0xFFD4AF37);
+        return const Color(0xFF00E5FF);
       case 'Momentum':
         return const Color(0xFFE07A8A);
       case 'Hot':
@@ -2620,7 +2620,7 @@ class _SpeedDateCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [Color(0xFF2A0A14), Color(0xFF1A0A10), Color(0xFF0B0B0B)],
+              colors: [Color(0xFF2A0A14), Color(0xFF1A0A10), Color(0xFF0B0D14)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -2820,7 +2820,7 @@ class _HeroJoinCard extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [Color(0xFF1C1240), Color(0xFF1A0A0E), Color(0xFF0B0B0B)],
+            colors: [Color(0xFF1C1240), Color(0xFF1A0A0E), Color(0xFF0B0D14)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -2929,31 +2929,39 @@ class _HeroJoinCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: hasLiveRoom
-                    ? () => context.go(
-                          '/room/${firstRoom!.id}',
-                          extra: firstRoom!,
-                        )
-                    : onStartRoom,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _npPrimary,
-                  foregroundColor: _npSurface,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: VelvetNoir.primaryGradient,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: hasLiveRoom
+                      ? () => context.go(
+                            '/room/${firstRoom!.id}',
+                            extra: firstRoom!,
+                          )
+                      : onStartRoom,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.transparent,
+                    foregroundColor: VelvetNoir.ink,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
-                ),
-                icon: Icon(
-                  hasLiveRoom ? Icons.meeting_room_rounded : Icons.mic_rounded,
-                ),
-                label: Text(
-                  hasLiveRoom ? 'Enter Room' : 'Start the Night',
-                  style: GoogleFonts.raleway(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
+                  icon: Icon(
+                    hasLiveRoom
+                        ? Icons.meeting_room_rounded
+                        : Icons.mic_rounded,
+                  ),
+                  label: Text(
+                    hasLiveRoom ? 'Enter Room' : 'Start the Night',
+                    style: GoogleFonts.raleway(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
                   ),
                 ),
               ),

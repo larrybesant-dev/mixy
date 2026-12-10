@@ -377,7 +377,7 @@ class _RoomAnnouncementMarqueeState extends State<_RoomAnnouncementMarquee>
       borderRadius: BorderRadius.circular(8),
       child: Container(
         height: 28,
-        color: const Color(0x220B0B0B),
+        color: const Color(0x220B0D14),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
@@ -3696,9 +3696,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0x22781E2B),
+                  color: const Color(0x22FF2E93),
                   borderRadius: BorderRadius.circular(3),
-                  border: Border.all(color: const Color(0x66781E2B)),
+                  border: Border.all(color: const Color(0x66FF2E93)),
                 ),
                 child: Text(
                   '$liveBroadcasters broadcasting',
@@ -3958,7 +3958,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                             : null,
                         child: Container(
                           color: msg.isWhisper
-                              ? const Color(0x33781E2B)
+                              ? const Color(0x33FF2E93)
                               : Colors.transparent,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
@@ -4013,12 +4013,12 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                                             padding: const EdgeInsets.symmetric(
                                                 horizontal: 6, vertical: 1),
                                             decoration: BoxDecoration(
-                                              color: const Color(0x33781E2B),
+                                              color: const Color(0x33FF2E93),
                                               borderRadius:
                                                   BorderRadius.circular(999),
                                               border: Border.all(
                                                   color:
-                                                      const Color(0x55781E2B)),
+                                                      const Color(0x55FF2E93)),
                                             ),
                                             child: Text(
                                               badgeTitleById[senderId]!,
@@ -4058,9 +4058,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
             margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: const Color(0x33781E2B),
+              color: const Color(0x33FF2E93),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0x55781E2B)),
+              border: Border.all(color: const Color(0x55FF2E93)),
             ),
             child: Row(
               children: [

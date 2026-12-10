@@ -318,7 +318,7 @@ class _RoomSettingsTab extends ConsumerWidget {
                       const Icon(
                         Icons.open_in_new,
                         size: 14,
-                        color: Color(0xFFD4A853),
+                        color: Color(0xFF00E5FF),
                       ),
                       const SizedBox(width: 6),
                       Text(
@@ -1404,7 +1404,7 @@ class _ThemeTab extends ConsumerWidget {
               children: [
                 const Icon(
                   Icons.palette_rounded,
-                  color: Color(0xFFD4A853),
+                  color: Color(0xFF00E5FF),
                   size: 22,
                 ),
                 const SizedBox(width: 12),
@@ -1480,7 +1480,7 @@ class _ThemeTab extends ConsumerWidget {
                 const Icon(
                   Icons.open_in_new,
                   size: 14,
-                  color: Color(0xFFD4A853),
+                  color: Color(0xFF00E5FF),
                 ),
                 const SizedBox(width: 6),
                 Text(

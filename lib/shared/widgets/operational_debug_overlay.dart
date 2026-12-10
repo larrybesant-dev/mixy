@@ -85,7 +85,7 @@ class _OperationalDebugOverlayState
     final limitedMode = !gates.enableLiveRooms || !gates.enableMessaging;
 
     if (hasRecentError) {
-      return (color: const Color(0xFF9B2535), label: 'Health: Incident Watch');
+      return (color: const Color(0xFFFF2E93), label: 'Health: Incident Watch');
     }
     if (staleConfig) {
       return (color: const Color(0xFFB37A2A), label: 'Health: Config Stale');
@@ -164,7 +164,7 @@ class _OperationalDebugOverlayState
                     color: const Color(0xEE0B0B0B),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: const Color(0xFFD4AF37).withValues(alpha: 0.35),
+                      color: const Color(0xFF00E5FF).withValues(alpha: 0.35),
                     ),
                   ),
                   child: Padding(
@@ -183,7 +183,7 @@ class _OperationalDebugOverlayState
 
                         return DefaultTextStyle(
                           style: const TextStyle(
-                            color: Color(0xFFF7EDE2),
+                            color: Color(0xFFF8FAFC),
                             fontSize: 12,
                           ),
                           child: Column(
@@ -193,7 +193,7 @@ class _OperationalDebugOverlayState
                               const Text(
                                 'Operational Debug',
                                 style: TextStyle(
-                                  color: Color(0xFFD4AF37),
+                                  color: Color(0xFF00E5FF),
                                   fontWeight: FontWeight.w700,
                                   fontSize: 13,
                                 ),
@@ -241,7 +241,7 @@ class _OperationalDebugOverlayState
                               const Text(
                                 'Remote Config',
                                 style: TextStyle(
-                                  color: Color(0xFFD4AF37),
+                                  color: Color(0xFF00E5FF),
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -265,7 +265,7 @@ class _OperationalDebugOverlayState
                               const Text(
                                 'Visibility Policy',
                                 style: TextStyle(
-                                  color: Color(0xFFD4AF37),
+                                  color: Color(0xFF00E5FF),
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -328,7 +328,7 @@ class _OperationalDebugOverlayState
                               const Text(
                                 'Feed Health',
                                 style: TextStyle(
-                                  color: Color(0xFFD4AF37),
+                                  color: Color(0xFF00E5FF),
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -354,7 +354,7 @@ class _OperationalDebugOverlayState
                               const Text(
                                 'Auto Response',
                                 style: TextStyle(
-                                  color: Color(0xFFD4AF37),
+                                  color: Color(0xFF00E5FF),
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -386,7 +386,7 @@ class _OperationalDebugOverlayState
                               const Text(
                                 'Beta Observability',
                                 style: TextStyle(
-                                  color: Color(0xFFD4AF37),
+                                  color: Color(0xFF00E5FF),
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -409,7 +409,7 @@ class _OperationalDebugOverlayState
                               const Text(
                                 'Last Error',
                                 style: TextStyle(
-                                  color: Color(0xFFD4AF37),
+                                  color: Color(0xFF00E5FF),
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),

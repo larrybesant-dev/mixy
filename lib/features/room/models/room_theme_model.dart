@@ -14,7 +14,7 @@ class RoomTheme {
   /// Null → fall back to [vibePreset] or default dark surface.
   final String? backgroundUrl;
 
-  /// Hex accent colour string (e.g. `"#D4A853"`). Null → brand gold default.
+  /// Hex accent colour string (e.g. `"#00E5FF"`). Null uses the brand cyan.
   final String? accentColor;
 
   /// Optional named preset that drives animated backgrounds.

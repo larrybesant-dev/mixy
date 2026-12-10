@@ -16,11 +16,11 @@ import '../../shared/widgets/async_state_view.dart';
 // ── Velvet Noir brand tokens ──────────────────────────────────────────────────
 const _svHigh = Color(0xFF1A1A1A);
 const _svCard = Color(0xFF141414);
-const _svPrimary = Color(0xFFD4AF37);
-const _svCream = Color(0xFFF7EDE2);
+const _svPrimary = Color(0xFF00E5FF);
+const _svCream = Color(0xFFF8FAFC);
 const _svMuted = Color(0xFF7A6830);
 const _svDanger = Color(0xFFE05252);
-const _svOutline = Color(0x22D4AF37);
+const _svOutline = Color(0x2200E5FF);
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -592,7 +592,7 @@ class _AfterDarkSettingsCard extends ConsumerWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF1E0D16), Color(0xFF0B0B0B)],
+          colors: [Color(0xFF1E0D16), Color(0xFF0B0D14)],
         ),
         border: Border.all(
           color: const Color(0xFFE0142A).withValues(alpha: 0.3),

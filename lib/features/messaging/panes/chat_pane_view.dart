@@ -1095,7 +1095,7 @@ class _ChatPaneViewState extends ConsumerState<ChatPaneView> {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [VelvetNoir.primary, VelvetNoir.primaryDim],
+                  colors: [VelvetNoir.primary, VelvetNoir.neonViolet, VelvetNoir.secondary],
                 ),
                 borderRadius: BorderRadius.only(
                   topLeft: Radius.circular(18),

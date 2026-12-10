@@ -790,7 +790,7 @@ class _RankBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = [
-      [const Color(0xFFD4AF37), const Color(0xFF9A7B1A)], // gold
+      [const Color(0xFF00E5FF), const Color(0xFF7B61FF)], // gold
       [const Color(0xFFC0C0C0), const Color(0xFF888888)], // silver
       [const Color(0xFFCD7F32), const Color(0xFF8B4513)], // bronze
     ];
@@ -853,7 +853,7 @@ class _EmptyFloor extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                    colors: [VelvetNoir.primary, VelvetNoir.primaryDim],
+                    colors: [VelvetNoir.primary, VelvetNoir.neonViolet, VelvetNoir.secondary],
                   ),
                   borderRadius: BorderRadius.circular(999),
                 ),
