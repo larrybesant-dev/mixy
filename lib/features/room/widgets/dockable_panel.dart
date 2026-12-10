@@ -15,7 +15,7 @@ class DockablePanel extends StatefulWidget {
     this.onMinimizedChanged,
     this.backgroundColor = const Color(0xFF10131A),
     this.headerColor = const Color(0xFF241820),
-    this.borderColor = const Color(0x30D4A853),
+    this.borderColor = const Color(0x3000E5FF),
   });
 
   final String title;
@@ -54,8 +54,8 @@ class _DockablePanelState extends State<DockablePanel> {
   @override
   Widget build(BuildContext context) {
     const headerHeight = 32.0;
-    const npOnVariant = Color(0xFFB09080);
-    const npPrimary = Color(0xFFD4A853);
+    const npOnVariant = Color(0xFFA8B0C2);
+    const npPrimary = Color(0xFF00E5FF);
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -133,7 +133,7 @@ class _HeaderIconButton extends StatelessWidget {
     required this.tooltip,
     required this.icon,
     required this.onTap,
-    this.color = const Color(0xFFB09080),
+    this.color = const Color(0xFFA8B0C2),
   });
 
   final String tooltip;
@@ -178,7 +178,7 @@ class FloatingDockablePanel extends StatefulWidget {
     this.onClose,
     this.backgroundColor = const Color(0xFF10131A),
     this.headerColor = const Color(0xFF241820),
-    this.borderColor = const Color(0x30D4A853),
+    this.borderColor = const Color(0x3000E5FF),
     this.actions = const [],
     this.onReattach,
   });
@@ -256,8 +256,8 @@ class _FloatingDockablePanelState extends State<FloatingDockablePanel> {
 
   @override
   Widget build(BuildContext context) {
-    const npOnVariant = Color(0xFFB09080);
-    const npPrimary = Color(0xFFD4A853);
+    const npOnVariant = Color(0xFFA8B0C2);
+    const npPrimary = Color(0xFF00E5FF);
     const headerHeight = 32.0;
     final panelHeight = _minimized
         ? headerHeight
@@ -378,7 +378,7 @@ class _FloatingDockablePanelState extends State<FloatingDockablePanel> {
                         width: 16,
                         height: 16,
                         decoration: const BoxDecoration(
-                          color: Color(0x50D4A853),
+                          color: Color(0x5000E5FF),
                           borderRadius: BorderRadius.only(
                             bottomRight: Radius.circular(8),
                           ),

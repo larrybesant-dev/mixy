@@ -6,10 +6,10 @@ import 'package:mixvy/core/providers/session_capabilities_provider.dart';
 
 /// Gold / Wine / Cream brand tokens (duplicated here to avoid a
 /// cross-cutting import; keep in sync with AppTheme if you centralise).
-const _gold = Color(0xFFD4AF37);
-const _wine = Color(0xFF781E2B);
-const _surface = Color(0xFF0B0B0B);
-const _cream = Color(0xFFF7EDE2);
+const _gold = Color(0xFF00E5FF);
+const _wine = Color(0xFFFF2E93);
+const _surface = Color(0xFF0B0D14);
+const _cream = Color(0xFFF8FAFC);
 
 /// Shows an auth gate bottom sheet when the current user is not authenticated
 /// and tries to perform a restricted action (join room, follow, send message,

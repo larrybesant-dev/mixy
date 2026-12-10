@@ -609,7 +609,7 @@ class _EmptyCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [VelvetNoir.primary, VelvetNoir.primaryDim],
+                  colors: [VelvetNoir.primary, VelvetNoir.neonViolet, VelvetNoir.secondary],
                 ),
                 borderRadius: BorderRadius.circular(999),
               ),

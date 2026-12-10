@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/layout/app_layout.dart';
+import '../../core/theme.dart';
 import '../../features/messaging/widgets/messenger_desktop_overlay.dart';
 
 class PrimaryNavigationShell extends StatelessWidget {
@@ -63,13 +64,13 @@ class PrimaryNavigationShell extends StatelessWidget {
 
         return MessengerDesktopOverlay(
           child: Scaffold(
-            backgroundColor: const Color(0xFF0B0B0B),
+            backgroundColor: VelvetNoir.surface,
             body: useDesktopNavigation
                 ? Row(
                     children: [
                       NavigationRail(
                         key: desktopNavigationKey,
-                        backgroundColor: const Color(0xFF0B0B0B),
+                        backgroundColor: VelvetNoir.surface,
                         selectedIndex: currentIndex == 6
                             ? showBetaFeedback
                                 ? _betaFeedbackDesktopIndex
@@ -97,22 +98,23 @@ class PrimaryNavigationShell extends StatelessWidget {
                         extended: true,
                         minExtendedWidth: 196,
                         labelType: NavigationRailLabelType.none,
-                        indicatorColor: const Color(0x33D4AF37),
+                        indicatorColor:
+                            VelvetNoir.primary.withValues(alpha: 0.2),
                         selectedIconTheme: const IconThemeData(
-                          color: Color(0xFFD4AF37),
+                          color: VelvetNoir.primary,
                           size: 26,
                         ),
                         unselectedIconTheme: const IconThemeData(
-                          color: Color(0xBDF7EDE2),
+                          color: VelvetNoir.onSurfaceVariant,
                           size: 23,
                         ),
                         selectedLabelTextStyle: const TextStyle(
-                          color: Color(0xFFD4AF37),
+                          color: VelvetNoir.primary,
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                         ),
                         unselectedLabelTextStyle: const TextStyle(
-                          color: Color(0xBDF7EDE2),
+                          color: VelvetNoir.onSurfaceVariant,
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
                         ),
@@ -121,7 +123,7 @@ class PrimaryNavigationShell extends StatelessWidget {
                           child: Text(
                             'MIXVY',
                             style: TextStyle(
-                              color: Color(0xFFD4AF37),
+                              color: VelvetNoir.primary,
                               fontSize: 20,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 2,
@@ -155,7 +157,7 @@ class PrimaryNavigationShell extends StatelessWidget {
                       const VerticalDivider(
                         width: 1,
                         thickness: 1,
-                        color: Color(0x33781E2B),
+                        color: Color(0x33232942),
                       ),
                       Expanded(child: shellChild),
                     ],
@@ -186,7 +188,7 @@ class PrimaryNavigationShell extends StatelessWidget {
     return Column(
       children: [
         Material(
-          color: const Color(0xFF241820),
+          color: VelvetNoir.surfaceHigh,
           child: SafeArea(
             bottom: false,
             child: SizedBox(
@@ -198,7 +200,7 @@ class PrimaryNavigationShell extends StatelessWidget {
                   children: [
                     const Icon(
                       Icons.graphic_eq_rounded,
-                      color: Color(0xFFD4AF37),
+                      color: VelvetNoir.primary,
                       size: 20,
                     ),
                     const SizedBox(width: 10),
@@ -208,7 +210,7 @@ class PrimaryNavigationShell extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFFF7EDE2),
+                          color: VelvetNoir.onSurface,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -258,8 +260,8 @@ class PrimaryNavigationShell extends StatelessWidget {
                         tooltip: 'Return to room',
                         onPressed: onReturnToRoom,
                         style: IconButton.styleFrom(
-                          backgroundColor: const Color(0xFFD4AF37),
-                          foregroundColor: const Color(0xFF0B0B0B),
+                          backgroundColor: VelvetNoir.primary,
+                          foregroundColor: VelvetNoir.ink,
                         ),
                         icon: const Icon(Icons.login_rounded),
                       )
@@ -270,8 +272,8 @@ class PrimaryNavigationShell extends StatelessWidget {
                         icon: const Icon(Icons.login_rounded, size: 18),
                         label: const Text('Return to Room'),
                         style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFD4AF37),
-                          foregroundColor: const Color(0xFF0B0B0B),
+                          backgroundColor: VelvetNoir.primary,
+                          foregroundColor: VelvetNoir.ink,
                         ),
                       ),
                   ],
@@ -302,8 +304,8 @@ class _VelvetBottomNav extends StatelessWidget {
     final items = PrimaryNavigationShell._items.take(5).toList(growable: false);
     return DecoratedBox(
       decoration: const BoxDecoration(
-        color: Color(0xFF0B0B0B),
-        border: Border(top: BorderSide(color: Color(0x33781E2B))),
+        color: VelvetNoir.surface,
+        border: Border(top: BorderSide(color: VelvetNoir.outlineVariant)),
       ),
       child: SafeArea(
         top: false,
@@ -343,8 +345,8 @@ class _VelvetNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const activeColor = Color(0xFFD4AF37);
-    const inactiveColor = Color(0xBDF7EDE2);
+    const activeColor = VelvetNoir.primary;
+    const inactiveColor = VelvetNoir.onSurfaceVariant;
 
     return Semantics(
       button: true,
@@ -357,10 +359,19 @@ class _VelvetNavItem extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                icon,
-                size: selected ? 24 : 22,
-                color: selected ? activeColor : inactiveColor,
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                width: 38,
+                height: 24,
+                decoration: BoxDecoration(
+                  gradient: selected ? VelvetNoir.primaryGradient : null,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  icon,
+                  size: selected ? 22 : 20,
+                  color: selected ? VelvetNoir.ink : inactiveColor,
+                ),
               ),
               const SizedBox(height: 4),
               Text(

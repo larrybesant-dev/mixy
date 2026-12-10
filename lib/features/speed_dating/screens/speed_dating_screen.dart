@@ -643,7 +643,7 @@ class _SpeedDatingScreenState extends ConsumerState<SpeedDatingScreen>
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFFFF6EB4), Color(0xFFD4A853)],
+                  colors: [Color(0xFFFF6EB4), Color(0xFF00E5FF)],
                 ),
                 borderRadius: BorderRadius.circular(12),
               ),

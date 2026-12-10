@@ -169,7 +169,7 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet>
   @override
   Widget build(BuildContext context) {
     const surface = Color(0xFF10131A);
-    const gold = Color(0xFFD4A853);
+    const gold = Color(0xFF00E5FF);
     const textMuted = Color(0xFF8E8E9A);
 
     return DraggableScrollableSheet(

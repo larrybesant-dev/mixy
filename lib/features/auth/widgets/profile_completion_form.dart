@@ -343,7 +343,7 @@ class _ProfileCompletionFormState extends ConsumerState<ProfileCompletionForm> {
       child: Container(
         height: height,
         decoration: BoxDecoration(
-          color: const Color(0xFF1C1617),
+          color: const Color(0xFF141826),
           borderRadius: BorderRadius.circular(circular ? 999 : 18),
           border: Border.all(
             color: VelvetNoir.primary.withValues(alpha: 0.22),
@@ -427,7 +427,7 @@ class _ProfileCompletionFormState extends ConsumerState<ProfileCompletionForm> {
       onTap: hasPhoto ? null : _addGalleryPhoto,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0xFF1C1617),
+          color: const Color(0xFF141826),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: VelvetNoir.primary.withValues(alpha: 0.18),

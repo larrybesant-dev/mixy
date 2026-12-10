@@ -213,7 +213,7 @@ class _RichTextToolbarState extends State<RichTextToolbar> {
 
   @override
   Widget build(BuildContext context) {
-    const npOnVariant = Color(0xFFB09080);
+    const npOnVariant = Color(0xFFA8B0C2);
     const npSurfaceHigh = Color(0xFF241820);
 
     return Container(
@@ -267,8 +267,8 @@ class _RichTextToolbarState extends State<RichTextToolbar> {
   static const _presetColors = [
     'FF6E84', // blush
     'FFA040', // orange
-    'D4A853', // champagne gold
-    'C45E7A', // rose wine
+    '00E5FF', // champagne gold
+    'FF2E93', // rose wine
     'F2EBE0', // warm cream
     '4CAF50', // green
   ];

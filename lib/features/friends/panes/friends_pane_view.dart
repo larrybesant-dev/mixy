@@ -189,7 +189,7 @@ class _FriendsPaneViewState extends ConsumerState<FriendsPaneView> {
                       const Divider(
                         indent: 72,
                         height: 1,
-                        color: Color(0x18F7EDE2),
+                        color: Color(0x18F8FAFC),
                       ),
                   ],
               ],
@@ -242,7 +242,7 @@ class _FriendsPaneViewState extends ConsumerState<FriendsPaneView> {
                       const Divider(
                         indent: 72,
                         height: 1,
-                        color: Color(0x18F7EDE2),
+                        color: Color(0x18F8FAFC),
                       ),
                   ],
               ],
@@ -290,7 +290,7 @@ class _FriendsPaneViewState extends ConsumerState<FriendsPaneView> {
                       const Divider(
                         indent: 72,
                         height: 1,
-                        color: Color(0x18F7EDE2),
+                        color: Color(0x18F8FAFC),
                       ),
                   ],
                 const SizedBox(height: 4),
@@ -326,7 +326,7 @@ class _FriendsPaneViewState extends ConsumerState<FriendsPaneView> {
                       const Divider(
                         indent: 72,
                         height: 1,
-                        color: Color(0x18F7EDE2),
+                        color: Color(0x18F8FAFC),
                       ),
                   ],
               ],

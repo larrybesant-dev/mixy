@@ -17,9 +17,9 @@ class CategoryDirectory extends StatelessWidget {
   final void Function(String? value) onCategorySelected;
 
   static const Map<String?, List<Color>> _gradients = {
-    null: [Color(0xFF1A1210), Color(0xFF3D2B10), Color(0xFFD4A853)],
-    'music': [Color(0xFF140D14), Color(0xFF3A0F28), Color(0xFFC45E7A)],
-    'talk': [Color(0xFF110E0A), Color(0xFF332208), Color(0xFFFFB74D)],
+    null: [VelvetNoir.surface, VelvetNoir.neonViolet, VelvetNoir.primary],
+    'music': [VelvetNoir.surface, VelvetNoir.neonViolet, VelvetNoir.secondary],
+    'talk': [VelvetNoir.surface, VelvetNoir.primary, VelvetNoir.neonViolet],
     'gaming': [Color(0xFF0B1410), Color(0xFF0D3020), Color(0xFF4CAF50)],
     'dance': [Color(0xFF140A14), Color(0xFF350A30), Color(0xFFFF6EB4)],
     'dating': [Color(0xFF140A0D), Color(0xFF3D0A1A), Color(0xFFFF6E84)],
@@ -28,9 +28,9 @@ class CategoryDirectory extends StatelessWidget {
   };
 
   static const Map<String?, Color> _accents = {
-    null: Color(0xFFD4A853),
-    'music': Color(0xFFC45E7A),
-    'talk': Color(0xFFFFB74D),
+    null: Color(0xFF00E5FF),
+    'music': Color(0xFFFF2E93),
+    'talk': Color(0xFF7B61FF),
     'gaming': Color(0xFF4CAF50),
     'dance': Color(0xFFFF6EB4),
     'dating': Color(0xFFFF6E84),
@@ -60,7 +60,7 @@ class CategoryDirectory extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(20, topPadding + 24, 20, 24),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
-                colors: [Color(0xFF1B1216), VelvetNoir.surface],
+                colors: [VelvetNoir.surfaceHigh, VelvetNoir.surface],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
@@ -94,13 +94,15 @@ class CategoryDirectory extends StatelessWidget {
         ),
         SliverToBoxAdapter(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(context.pageHorizontalPadding, 0, context.pageHorizontalPadding, 8),
+            padding: EdgeInsets.fromLTRB(context.pageHorizontalPadding, 0,
+                context.pageHorizontalPadding, 8),
             child: const GoLiveBanner(),
           ),
         ),
         SliverToBoxAdapter(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(context.pageHorizontalPadding + 4, 24, context.pageHorizontalPadding + 4, 12),
+            padding: EdgeInsets.fromLTRB(context.pageHorizontalPadding + 4, 24,
+                context.pageHorizontalPadding + 4, 12),
             child: Text(
               'BROWSE BY VIBE',
               style: GoogleFonts.raleway(
@@ -113,7 +115,8 @@ class CategoryDirectory extends StatelessWidget {
           ),
         ),
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(context.pageHorizontalPadding, 0, context.pageHorizontalPadding, 32),
+          padding: EdgeInsets.fromLTRB(context.pageHorizontalPadding, 0,
+              context.pageHorizontalPadding, 32),
           sliver: SliverLayoutBuilder(
             builder: (ctx, constraints) {
               final w = constraints.crossAxisExtent;

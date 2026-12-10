@@ -277,7 +277,7 @@ class _FriendTile extends ConsumerWidget {
               width: 13,
               height: 13,
               decoration: BoxDecoration(
-                color: isOnline ? const Color(0xFFC45E7A) : cs.outlineVariant,
+                color: isOnline ? const Color(0xFFFF2E93) : cs.outlineVariant,
                 shape: BoxShape.circle,
                 border: Border.all(color: cs.surface, width: 2),
               ),
@@ -292,7 +292,7 @@ class _FriendTile extends ConsumerWidget {
       subtitle: isOnline
           ? Text(
               inRoom != null ? '🎙 In a room' : 'Online',
-              style: const TextStyle(color: Color(0xFFC45E7A), fontSize: 12),
+              style: const TextStyle(color: Color(0xFFFF2E93), fontSize: 12),
             )
           : Text(
               'Offline',

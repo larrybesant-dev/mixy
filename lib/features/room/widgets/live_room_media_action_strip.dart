@@ -130,10 +130,10 @@ class LiveRoomMediaActionStrip extends StatelessWidget {
               color: isOnMic
                   ? mutedColor
                   : hasPendingMicRequest
-                  ? const Color(0xFFD4A853)
+                  ? const Color(0xFF00E5FF)
                   : isMicFree
                   ? const Color(0xFF37D67A)
-                  : const Color(0xFFD4A853),
+                  : const Color(0xFF00E5FF),
             ),
             onPressed: _disableGrabMic ? null : onGrabMicAction,
           ),

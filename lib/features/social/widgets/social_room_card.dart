@@ -763,7 +763,7 @@ class _JoinButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [VelvetNoir.primary, VelvetNoir.primaryDim],
+            colors: [VelvetNoir.primary, VelvetNoir.neonViolet, VelvetNoir.secondary],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),

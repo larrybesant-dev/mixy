@@ -394,17 +394,17 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
               height: 22,
               decoration: BoxDecoration(
                 color: _isVisible
-                    ? const Color(0xFFD4AF37).withValues(alpha: 0.88)
-                    : const Color(0xFFD4AF37).withValues(alpha: 0.14),
+                    ? const Color(0xFF00E5FF).withValues(alpha: 0.88)
+                    : const Color(0xFF00E5FF).withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(
-                  color: const Color(0xFFF7EDE2).withValues(alpha: 0.35),
+                  color: const Color(0xFFF8FAFC).withValues(alpha: 0.35),
                 ),
               ),
               child: const Icon(
                 Icons.bug_report_outlined,
                 size: 12,
-                color: Color(0xFFF7EDE2),
+                color: Color(0xFFF8FAFC),
               ),
             ),
           ),
@@ -425,7 +425,7 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
-                      color: const Color(0xFFD4AF37).withValues(alpha: 0.55),
+                      color: const Color(0xFF00E5FF).withValues(alpha: 0.55),
                     ),
                     gradient: const LinearGradient(
                       begin: Alignment.topLeft,
@@ -490,7 +490,7 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
                                 child: Text(
                                   'Live Debug',
                                   style: TextStyle(
-                                    color: Color(0xFFF7EDE2),
+                                    color: Color(0xFFF8FAFC),
                                     fontSize: 16,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -499,7 +499,7 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
                               IconButton(
                                 onPressed: _toggleOverlay,
                                 icon: const Icon(Icons.close, size: 18),
-                                color: const Color(0xFFF7EDE2),
+                                color: const Color(0xFFF8FAFC),
                                 splashRadius: 18,
                               ),
                             ],
@@ -545,7 +545,7 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
                           const Text(
                             'Room Health',
                             style: TextStyle(
-                              color: Color(0xFFD4AF37),
+                              color: Color(0xFF00E5FF),
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -603,7 +603,7 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
                           const Text(
                             'Presence Debug',
                             style: TextStyle(
-                              color: Color(0xFFD4AF37),
+                              color: Color(0xFF00E5FF),
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -628,10 +628,10 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
                                 uiInRoom: uiInRoom,
                               ),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFFF7EDE2),
+                                foregroundColor: const Color(0xFFF8FAFC),
                                 side: BorderSide(
                                   color: const Color(
-                                    0xFFD4AF37,
+                                    0xFF00E5FF,
                                   ).withValues(alpha: 0.65),
                                 ),
                               ),
@@ -792,7 +792,7 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
                               const Text(
                                 'System Timeline',
                                 style: TextStyle(
-                                  color: Color(0xFFD4AF37),
+                                  color: Color(0xFF00E5FF),
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -812,9 +812,9 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
                                   minWidth: 64,
                                 ),
                                 borderRadius: BorderRadius.circular(10),
-                                selectedColor: const Color(0xFF0B0B0B),
-                                fillColor: const Color(0xFFD4AF37),
-                                color: const Color(0xFFF7EDE2),
+                                selectedColor: const Color(0xFF0B0D14),
+                                fillColor: const Color(0xFF00E5FF),
+                                color: const Color(0xFFF8FAFC),
                                 children: const [Text('App'), Text('Bus')],
                               ),
                             ],
@@ -838,7 +838,7 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
                                           '${event.result ?? ''} '
                                           '${event.message}',
                                           style: const TextStyle(
-                                            color: Color(0xFFF7EDE2),
+                                            color: Color(0xFFF8FAFC),
                                             fontSize: 11,
                                             height: 1.3,
                                           ),
@@ -860,7 +860,7 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
                                               Text(
                                                 '${entries.length} captured',
                                                 style: const TextStyle(
-                                                  color: Color(0xFFF7EDE2),
+                                                  color: Color(0xFFF8FAFC),
                                                   fontSize: 11,
                                                   fontWeight: FontWeight.w600,
                                                 ),
@@ -882,16 +882,16 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
                                                   fontSize: 10,
                                                 ),
                                                 selectedColor: const Color(
-                                                  0xFFD4AF37,
+                                                  0xFF00E5FF,
                                                 ),
                                                 backgroundColor:
                                                     Colors.transparent,
                                                 checkmarkColor: const Color(
-                                                  0xFF0B0B0B,
+                                                  0xFF0B0D14,
                                                 ),
                                                 side: BorderSide(
                                                   color: const Color(
-                                                    0xFFD4AF37,
+                                                    0xFF00E5FF,
                                                   ).withValues(alpha: 0.5),
                                                 ),
                                               ),
@@ -904,7 +904,7 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
                                                   Icons.copy_all_rounded,
                                                   size: 16,
                                                 ),
-                                                color: const Color(0xFFF7EDE2),
+                                                color: const Color(0xFFF8FAFC),
                                                 splashRadius: 16,
                                               ),
                                               IconButton(
@@ -915,7 +915,7 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
                                                   Icons.replay_rounded,
                                                   size: 16,
                                                 ),
-                                                color: const Color(0xFFF7EDE2),
+                                                color: const Color(0xFFF8FAFC),
                                                 splashRadius: 16,
                                               ),
                                               IconButton(
@@ -928,7 +928,7 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
                                                   Icons.delete_sweep_outlined,
                                                   size: 16,
                                                 ),
-                                                color: const Color(0xFFF7EDE2),
+                                                color: const Color(0xFFF8FAFC),
                                                 splashRadius: 16,
                                               ),
                                             ],
@@ -941,7 +941,7 @@ class _AppDebugOverlayState extends ConsumerState<AppDebugOverlay> {
                                                       'No bus events captured yet.',
                                                       style: TextStyle(
                                                         color: Color(
-                                                          0xFFF7EDE2,
+                                                          0xFFF8FAFC,
                                                         ),
                                                         fontSize: 11,
                                                       ),
@@ -1026,14 +1026,14 @@ class _DebugLine extends StatelessWidget {
             TextSpan(
               text: '$label: ',
               style: const TextStyle(
-                color: Color(0xFFD4AF37),
+                color: Color(0xFF00E5FF),
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
             ),
             TextSpan(
               text: value,
-              style: const TextStyle(color: Color(0xFFF7EDE2), fontSize: 12),
+              style: const TextStyle(color: Color(0xFFF8FAFC), fontSize: 12),
             ),
           ],
         ),
@@ -1053,13 +1053,13 @@ class _EventGroupHeader extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFD4AF37).withValues(alpha: 0.12),
+        color: const Color(0xFF00E5FF).withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         'Session ${entry.sessionId}  •  Flow ${entry.correlationId}',
         style: const TextStyle(
-          color: Color(0xFFD4AF37),
+          color: Color(0xFF00E5FF),
           fontSize: 10,
           fontWeight: FontWeight.w700,
         ),
@@ -1076,9 +1076,9 @@ class _EventInspectorTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = entry.dropped
-        ? const Color(0xFF9B2535)
+        ? const Color(0xFFFF2E93)
         : entry.isReplay
-        ? const Color(0xFFD4AF37)
+        ? const Color(0xFF00E5FF)
         : const Color(0xFF3FB27F);
     final payloadSummary = entry.payload.entries
         .where(
@@ -1107,7 +1107,7 @@ class _EventInspectorTile extends StatelessWidget {
           Text(
             '#${entry.sequence} ${entry.eventType}',
             style: const TextStyle(
-              color: Color(0xFFF7EDE2),
+              color: Color(0xFFF8FAFC),
               fontSize: 11,
               fontWeight: FontWeight.w700,
             ),
@@ -1116,7 +1116,7 @@ class _EventInspectorTile extends StatelessWidget {
           Text(
             payloadSummary.isEmpty ? entry.eventId : payloadSummary,
             style: const TextStyle(
-              color: Color(0xFFF7EDE2),
+              color: Color(0xFFF8FAFC),
               fontSize: 10,
               height: 1.3,
             ),
@@ -1132,14 +1132,14 @@ class _EventInspectorTile extends StatelessWidget {
           ),
           Text(
             'flow=${entry.correlationId}',
-            style: const TextStyle(color: Color(0xFFF7EDE2), fontSize: 10),
+            style: const TextStyle(color: Color(0xFFF8FAFC), fontSize: 10),
           ),
           if (tagSummary.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
               tagSummary,
               style: const TextStyle(
-                color: Color(0xFFD4AF37),
+                color: Color(0xFF00E5FF),
                 fontSize: 10,
                 fontWeight: FontWeight.w600,
               ),
@@ -1178,16 +1178,16 @@ class _AlertLine extends StatelessWidget {
       margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF781E2B).withValues(alpha: 0.28),
+        color: const Color(0xFFFF2E93).withValues(alpha: 0.28),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: const Color(0xFF9B2535).withValues(alpha: 0.7),
+          color: const Color(0xFFFF2E93).withValues(alpha: 0.7),
         ),
       ),
       child: Text(
         text,
         style: const TextStyle(
-          color: Color(0xFFF7EDE2),
+          color: Color(0xFFF8FAFC),
           fontSize: 11,
           fontWeight: FontWeight.w600,
         ),
