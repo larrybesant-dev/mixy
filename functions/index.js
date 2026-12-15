@@ -3925,7 +3925,19 @@ async function handleCreatorSubscriptionInvoice(invoice, deps = {}) {
 
 async function reconcileCreatorSubscriptionsHandler(deps = {}) {
   const firestore = deps.firestore || db;
-  const stripeClient = deps.stripeClient || getStripe();
+  let stripeClient = deps.stripeClient;
+  if (!stripeClient) {
+    try {
+      stripeClient = getStripe();
+    } catch (error) {
+      // Beta deployments may hold a live key without ENABLE_LIVE_STRIPE; skip quietly.
+      if (error?.code === "failed-precondition") {
+        logger.info("Creator subscription reconciliation skipped: live Stripe disabled");
+        return {checked: 0, updated: 0, failed: 0, skipped: true};
+      }
+      throw error;
+    }
+  }
   const subscriptionsSnap = await firestore.collection("creator_subscriptions")
     .where("status", "in", NONTERMINAL_CREATOR_SUBSCRIPTION_STATUSES)
     .limit(100).get();
