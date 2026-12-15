@@ -16,6 +16,7 @@ import '../../../core/theme.dart';
 import '../../../services/diagnostic_logger.dart';
 import '../../../services/camera_viewer_tracker.dart';
 import '../../../core/providers/firebase_providers.dart';
+import '../../../core/layout/app_layout.dart';
 import '../../../services/connection_recovery_handler.dart';
 import '../../../services/connection_health_check.dart';
 import '../../../core/flags/feature_flags.dart';
@@ -2280,9 +2281,10 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           _ensureAutoJoined(
               currentUser: currentUser, sessionState: sessionState);
           return LayoutBuilder(
-            builder: (context, constraints) => constraints.maxWidth > 1200
-                ? _buildDesktopLayout(room, currentUser, sessionState)
-                : _buildMobileLayout(room, currentUser, sessionState),
+            builder: (context, constraints) =>
+                constraints.maxWidth >= AppBreakpoints.desktop
+                    ? _buildDesktopLayout(room, currentUser, sessionState)
+                    : _buildMobileLayout(room, currentUser, sessionState),
           );
         },
       ),
@@ -2344,8 +2346,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   Widget _buildMobileLayout(
       RoomModel room, User? currentUser, RoomSessionState sessionState) {
     final currentUserId = currentUser?.uid ?? '';
-    final stageHeight = (MediaQuery.sizeOf(context).height * 0.32)
-        .clamp(220.0, 320.0)
+    // Leaves the chat feed enough height on short phones.
+    final stageHeight = (MediaQuery.sizeOf(context).height * 0.28)
+        .clamp(180.0, 300.0)
         .toDouble();
     final isHostLike = currentUserId.isNotEmpty &&
         (room.hostId == currentUserId ||
@@ -2802,6 +2805,10 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         }
 
         final service = webrtcState!.service!;
+        // The session flag is an optimistic UI intent; the engine's capture
+        // state decides whether the camera is actually live.
+        final isCameraLive =
+            sessionState.isVideoEnabled && webrtcState.isLocalVideoCapturing;
         final currentUser = ref.read(firebaseAuthProvider).currentUser;
         final localViewerIds = currentUser == null
             ? const <String>{}
@@ -2818,7 +2825,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
 
         final gridEntries =
             <({String key, String label, Widget view, bool isLocal})>[];
-        if (sessionState.isVideoEnabled) {
+        if (isCameraLive) {
           gridEntries.add((
             key: 'local',
             label: 'You',
@@ -3336,8 +3343,8 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                     spacing: 8,
                     children: [
                       _buildStatusBadge(
-                        sessionState.isVideoEnabled ? 'Video ON' : 'Video OFF',
-                        sessionState.isVideoEnabled
+                        isCameraLive ? 'Video ON' : 'Video OFF',
+                        isCameraLive
                             ? VelvetNoir.liveGlow
                             : VelvetNoir.surfaceHighest,
                       ),
@@ -4192,6 +4199,11 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
             ?.service
             ?.supportsSystemAudioSharing ??
         false;
+    final isCameraLive = sessionState.isVideoEnabled &&
+        (ref
+                .watch(activeRoomWebRTCProvider(widget.roomId))
+                ?.isLocalVideoCapturing ??
+            false);
     final controls = <Widget>[
       if (!sessionState.hasJoined)
         FilledButton.icon(
@@ -4207,21 +4219,17 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         )
       else ...[
         FilledButton.icon(
-          onPressed: () => _toggleVideo(!sessionState.isVideoEnabled),
-          icon: Icon(sessionState.isVideoEnabled
-              ? Icons.videocam
-              : Icons.videocam_off),
-          label: Text(sessionState.isVideoEnabled ? 'Camera' : 'Camera Off'),
+          onPressed: () => _toggleVideo(!isCameraLive),
+          icon: Icon(isCameraLive ? Icons.videocam : Icons.videocam_off),
+          label: Text(isCameraLive ? 'Camera' : 'Camera Off'),
           style: FilledButton.styleFrom(
-            backgroundColor: sessionState.isVideoEnabled
-                ? VelvetNoir.primary
-                : VelvetNoir.surfaceHighest,
-            foregroundColor: sessionState.isVideoEnabled
-                ? VelvetNoir.surface
-                : VelvetNoir.onSurfaceVariant,
+            backgroundColor:
+                isCameraLive ? VelvetNoir.primary : VelvetNoir.surfaceHighest,
+            foregroundColor:
+                isCameraLive ? VelvetNoir.surface : VelvetNoir.onSurfaceVariant,
           ),
         ),
-        if (sessionState.isVideoEnabled && supportsCameraSwitch)
+        if (isCameraLive && supportsCameraSwitch)
           FilledButton.icon(
             onPressed: _switchCamera,
             icon: const Icon(Icons.cameraswitch_outlined),

@@ -41,6 +41,59 @@ void main() {
     );
   });
 
+  testWidgets(
+      'home actions switch layout exactly at the 900px desktop breakpoint', (
+    WidgetTester tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: HomePrimaryActions())),
+    );
+
+    tester.view.physicalSize = const Size(899, 900);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('home-primary-actions-stacked')),
+        findsOneWidget);
+
+    tester.view.physicalSize = const Size(900, 900);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('home-primary-actions-wide')),
+        findsOneWidget);
+  });
+
+  testWidgets('empty home hero shows kick-off copy and Test Mic & Cam action', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: HomePrimaryActions())),
+    );
+
+    expect(find.text('Ready to Kick Off the Night?'), findsOneWidget);
+    expect(
+      find.text(
+          'Live mixers peak nightly at 8:00 PM CST — or open the first room now.'),
+      findsOneWidget,
+    );
+    expect(find.text('Start the Night'), findsOneWidget);
+    expect(find.byKey(const ValueKey('test-mic-cam-button')), findsOneWidget);
+    expect(find.text('Browse Live Rooms'), findsOneWidget);
+    expect(find.text('1-on-1 Speed Dating'), findsOneWidget);
+    expect(find.text('VIP & Private Lounges'), findsOneWidget);
+    expect(find.text('No one is live yet — be first'), findsNothing);
+    final startY = tester.getCenter(find.text('Start the Night')).dy;
+    final testY =
+        tester.getCenter(find.byKey(const ValueKey('test-mic-cam-button'))).dy;
+    expect((startY - testY).abs() < 1, isTrue);
+  });
+
   testWidgets('home feed surfaces a clear live pulse banner', (
     WidgetTester tester,
   ) async {

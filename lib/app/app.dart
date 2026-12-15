@@ -23,14 +23,14 @@ class MixVyApp extends ConsumerWidget {
     ref.watch(stripeInitializationProvider);
 
     if (kDebugMode) {
-      print(
+      debugPrint(
           '[MixVyApp] bootState=$bootState, authState.isRoutingStable=${authState.isRoutingStable}, authState.phase=${authState.phase}');
     }
 
     // Automatically transition to ready state once auth is stable
     if (bootState == BootState.loading && authState.isRoutingStable) {
       if (kDebugMode) {
-        print('[MixVyApp] Auth is stable, calling setReady()');
+        debugPrint('[MixVyApp] Auth is stable, calling setReady()');
       }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         ref.read(bootStateProvider.notifier).setReady();

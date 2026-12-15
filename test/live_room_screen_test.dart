@@ -378,6 +378,13 @@ void main() {
     expect(chatInput, findsOneWidget);
     expect(tester.getRect(chatInput).height, greaterThan(0));
     expect(tester.getBottomLeft(chatInput).dy, lessThanOrEqualTo(634));
+    final tabsBottom = tester
+        .getBottomLeft(find.byKey(const ValueKey('mobile-room-panel-tabs')));
+    expect(
+      tester.getTopLeft(chatInput).dy - tabsBottom.dy,
+      // The old 220px stage left about 52px for the feed here.
+      greaterThanOrEqualTo(88),
+    );
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('Mic Queue'));
@@ -429,6 +436,124 @@ void main() {
         );
       }
     }
+  });
+
+  Future<void> pumpDesktopRoomWithVideoFlag(
+    WidgetTester tester, {
+    required bool engineCapturing,
+  }) async {
+    await tester.binding.setSurfaceSize(const Size(1228, 768));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final firestore = FakeFirebaseFirestore();
+    final rtcService = _MockRtcRoomService();
+    when(() => rtcService.remoteUids).thenReturn([]);
+    when(() => rtcService.remoteVideoUids).thenReturn([]);
+    when(() => rtcService.isSharingSystemAudio).thenReturn(false);
+    when(() => rtcService.supportsCameraSwitch).thenReturn(false);
+    when(() => rtcService.supportsSystemAudioSharing).thenReturn(false);
+    when(() => rtcService.getLocalView()).thenReturn(
+      const SizedBox(key: ValueKey('engine-local-view')),
+    );
+    await firestore.collection('rooms').doc('room-a').set({
+      'hostId': 'host-1',
+      'isLocked': false,
+      'slowModeSeconds': 0,
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          roomFirestoreProvider.overrideWithValue(firestore),
+          networkHealthStatusProvider.overrideWith(
+            (ref) => Stream.value(
+              NetworkHealthStatus(
+                latencyMs: 0,
+                status: HealthStatus.excellent,
+                timestamp: DateTime(2026, 1, 1),
+              ),
+            ),
+          ),
+          connectionHealthServiceProvider.overrideWithValue(
+            ConnectionHealthCheckService(firestore),
+          ),
+          presenceControllerProvider.overrideWith(
+            () => _StubPresenceController(),
+          ),
+          userProvider.overrideWithValue(
+            UserModel(
+              id: 'user-1',
+              email: 'user1@mixvy.com',
+              username: 'User One',
+              createdAt: DateTime(2026, 1, 1),
+            ),
+          ),
+          currentParticipantProvider.overrideWith(
+            (ref, params) => Stream.value(
+              RoomParticipantModel(
+                userId: 'user-1',
+                role: 'audience',
+                joinedAt: DateTime(2026, 1, 1),
+                lastActiveAt: DateTime(2026, 1, 1),
+              ),
+            ).asBroadcastStream(),
+          ),
+          participantsStreamProvider.overrideWith(
+            (ref, roomId) => Stream<List<RoomParticipantModel>>.value(const [])
+                .asBroadcastStream(),
+          ),
+          participantCountProvider.overrideWith((ref, roomId) => 1),
+          roomMessageStreamProvider.overrideWith(
+            (ref, roomId) => Stream<List<MessageModel>>.value(
+              const [],
+            ).asBroadcastStream(),
+          ),
+          hostProvider.overrideWith(
+            (ref, roomId) => Stream.value(Host('host-1')).asBroadcastStream(),
+          ),
+          coHostsProvider.overrideWith((ref, roomId) => const <Cohost>[]),
+          roomSessionProvider.overrideWith((ref, roomId) {
+            final notifier = RoomSessionNotifier();
+            notifier.setJoined(true);
+            notifier.setVideoEnabled(true);
+            return notifier;
+          }),
+          roomWebRTCProvider.overrideWith(
+            (ref, roomId) async => RoomWebRTCState(
+              roomId: roomId,
+              userId: 'user-1',
+              service: rtcService,
+              isLocalVideoCapturing: engineCapturing,
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: LiveRoomScreen(roomId: 'room-a')),
+      ),
+    );
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  testWidgets('stale video flag shows camera off until the engine captures',
+      (tester) async {
+    await pumpDesktopRoomWithVideoFlag(tester, engineCapturing: false);
+
+    expect(find.text('Video OFF'), findsOneWidget);
+    expect(find.text('Video ON'), findsNothing);
+    expect(find.text('Camera Off'), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-video-local')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('video ON status and local tile follow live engine capture',
+      (tester) async {
+    await pumpDesktopRoomWithVideoFlag(tester, engineCapturing: true);
+
+    expect(find.text('Video ON'), findsOneWidget);
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-video-local')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('missing room offers retry and back to rooms', (tester) async {

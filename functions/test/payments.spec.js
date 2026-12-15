@@ -1838,4 +1838,17 @@ describe("Creator subscriptions", () => {
         .doc("subscriber-failed_creator-failed").get();
     assert.equal(failed.data().status, "past_due");
   });
+
+  it("skips reconciliation without erroring when a live Stripe key is not enabled", async () => {
+    const previousKey = process.env.STRIPE_SECRET;
+    process.env.STRIPE_SECRET = "sk_live_example_not_used";
+    try {
+      const firestore = createFirestoreDouble();
+      const result = await reconcileCreatorSubscriptionsHandler({firestore});
+      assert.deepEqual(result, {checked: 0, updated: 0, failed: 0, skipped: true});
+    } finally {
+      if (previousKey === undefined) delete process.env.STRIPE_SECRET;
+      else process.env.STRIPE_SECRET = previousKey;
+    }
+  });
 });
