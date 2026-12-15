@@ -57,7 +57,7 @@ class PrimaryNavigationShell extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final useDesktopNavigation =
-            constraints.maxWidth >= AppBreakpoints.medium;
+            constraints.maxWidth >= AppBreakpoints.desktop;
         final shellChild = _buildShellChild(
           useCompactActions: !useDesktopNavigation,
         );

@@ -762,7 +762,6 @@ class BrandPillarNavCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    debugPrint('🎨 BrandPillarNavCard.build() - $kicker');
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 150;
@@ -943,24 +942,24 @@ class BrandPillarNavSection extends StatelessWidget {
               children: [
                 BrandPillarNavCard(
                   kicker: 'MIX',
-                  title: 'Find Your Vibe',
-                  subtitle: 'Step into rooms with chemistry',
+                  title: 'Browse Live Rooms',
+                  subtitle: 'Join active audio & video rooms',
                   icon: Icons.graphic_eq_rounded,
                   accentColor: VelvetNoir.primary,
                   onPressed: onMixPressed,
                 ),
                 BrandPillarNavCard(
                   kicker: 'CONNECT',
-                  title: 'Meet Real People',
-                  subtitle: 'Match with your energy fast',
+                  title: '1-on-1 Speed Dating',
+                  subtitle: 'Timed 3-minute video rounds',
                   icon: Icons.favorite_outline_rounded,
                   accentColor: VelvetNoir.secondaryBright,
                   onPressed: onConnectPressed,
                 ),
                 BrandPillarNavCard(
                   kicker: 'INDULGE',
-                  title: 'Go Live',
-                  subtitle: 'Host your own room',
+                  title: 'VIP & Private Lounges',
+                  subtitle: 'Exclusive hosted rooms & gifts',
                   icon: Icons.mic_external_on_rounded,
                   accentColor: VelvetNoir.secondary,
                   onPressed: onIndulgePressed,

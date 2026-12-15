@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/flags/feature_flags.dart';
+import '../../room/widgets/test_mic_cam_dialog.dart';
 import '../../../core/layout/app_layout.dart';
 import '../../../core/telemetry/launch_monitoring.dart';
 import '../../../core/theme.dart';
@@ -2619,20 +2620,12 @@ class _SpeedDateCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF2A0A14), Color(0xFF1A0A10), Color(0xFF0B0D14)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
+            color: _npSecondary.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: _npSecondary.withValues(alpha: 0.25)),
-            boxShadow: [
-              BoxShadow(
-                color: _npSecondary.withValues(alpha: 0.10),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
+            border: Border.all(
+              color: _npSecondary.withValues(alpha: 0.55),
+              width: 1.5,
+            ),
           ),
           child: Row(
             children: [
@@ -2729,7 +2722,7 @@ class HomePrimaryActions extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < 900) {
+        if (constraints.maxWidth < AppBreakpoints.desktop) {
           return Column(
             key: const ValueKey('home-primary-actions-stacked'),
             children: [
@@ -2760,26 +2753,27 @@ class HomePrimaryActions extends StatelessWidget {
             children: [
               Expanded(
                 flex: 3,
-                child: _HeroJoinCard(
-                  firstRoom: firstRoom,
-                  onStartRoom: onStartRoom,
-                  padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    _HeroJoinCard(
+                      firstRoom: firstRoom,
+                      onStartRoom: onStartRoom,
+                      padding: EdgeInsets.zero,
+                      sideBySideActions: true,
+                    ),
+                    const SizedBox(height: 12),
+                    const _SpeedDateCard(padding: EdgeInsets.zero),
+                  ],
                 ),
               ),
               const SizedBox(width: 16),
               Expanded(
                 flex: 2,
-                child: Column(
-                  children: [
-                    const _SpeedDateCard(padding: EdgeInsets.zero),
-                    const SizedBox(height: 8),
-                    BrandPillarNavSection(
-                      padding: EdgeInsets.zero,
-                      onMixPressed: onMixPressed,
-                      onConnectPressed: onConnectPressed,
-                      onIndulgePressed: onIndulgePressed,
-                    ),
-                  ],
+                child: BrandPillarNavSection(
+                  padding: EdgeInsets.zero,
+                  onMixPressed: onMixPressed,
+                  onConnectPressed: onConnectPressed,
+                  onIndulgePressed: onIndulgePressed,
                 ),
               ),
             ],
@@ -2794,10 +2788,84 @@ class HomePrimaryActions extends StatelessWidget {
 /// Dominant CTA card at the top of the Discover feed.
 /// Two actions: join the first live room (if any), or start your own room.
 class _HeroJoinCard extends StatelessWidget {
-  const _HeroJoinCard({this.firstRoom, this.onStartRoom, this.padding});
+  const _HeroJoinCard({
+    this.firstRoom,
+    this.onStartRoom,
+    this.padding,
+    this.sideBySideActions = false,
+  });
   final RoomModel? firstRoom;
   final VoidCallback? onStartRoom;
   final EdgeInsetsGeometry? padding;
+  final bool sideBySideActions;
+
+  Widget _buildStartButton(BuildContext context) {
+    final hasLiveRoom = firstRoom != null;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: VelvetNoir.primaryGradient,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: hasLiveRoom
+              ? () => context.go(
+                    '/room/${firstRoom!.id}',
+                    extra: firstRoom!,
+                  )
+              : onStartRoom,
+          style: FilledButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            foregroundColor: VelvetNoir.ink,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          icon: Icon(
+            hasLiveRoom ? Icons.meeting_room_rounded : Icons.mic_rounded,
+          ),
+          label: Text(
+            hasLiveRoom ? 'Enter Room' : 'Start the Night',
+            style: GoogleFonts.raleway(
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTestButton(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        key: const ValueKey('test-mic-cam-button'),
+        onPressed: () => showDialog<void>(
+          context: context,
+          builder: (_) => const TestMicCamDialog(),
+        ),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: _npOnSurface,
+          side: BorderSide(color: _npOnVariant.withValues(alpha: 0.5)),
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        icon: const Icon(Icons.videocam_rounded),
+        label: Text(
+          'Test Mic & Cam',
+          style: GoogleFonts.raleway(
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2880,7 +2948,7 @@ class _HeroJoinCard extends StatelessWidget {
                   ? firstRoom!.name.isNotEmpty
                       ? firstRoom!.name
                       : 'Someone is live right now'
-                  : 'No one is live yet — be first',
+                  : 'Ready to Kick Off the Night?',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: GoogleFonts.playfairDisplay(
@@ -2889,6 +2957,16 @@ class _HeroJoinCard extends StatelessWidget {
                 color: _npOnSurface,
               ),
             ),
+            if (!hasLiveRoom) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Live mixers peak nightly at 8:00 PM CST — or open the first room now.',
+                style: GoogleFonts.raleway(
+                  fontSize: 13,
+                  color: _npOnVariant,
+                ),
+              ),
+            ],
             if (hasLiveRoom && listenerCount > 0) ...[
               const SizedBox(height: 4),
               Row(
@@ -2929,43 +3007,21 @@ class _HeroJoinCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 16),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: VelvetNoir.primaryGradient,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: hasLiveRoom
-                      ? () => context.go(
-                            '/room/${firstRoom!.id}',
-                            extra: firstRoom!,
-                          )
-                      : onStartRoom,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.transparent,
-                    foregroundColor: VelvetNoir.ink,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  icon: Icon(
-                    hasLiveRoom
-                        ? Icons.meeting_room_rounded
-                        : Icons.mic_rounded,
-                  ),
-                  label: Text(
-                    hasLiveRoom ? 'Enter Room' : 'Start the Night',
-                    style: GoogleFonts.raleway(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            if (sideBySideActions && !hasLiveRoom)
+              Row(
+                children: [
+                  Expanded(child: _buildStartButton(context)),
+                  const SizedBox(width: 10),
+                  Expanded(child: _buildTestButton(context)),
+                ],
+              )
+            else ...[
+              _buildStartButton(context),
+              if (!hasLiveRoom) ...[
+                const SizedBox(height: 10),
+                _buildTestButton(context),
+              ],
+            ],
             if (hasLiveRoom) ...[
               const SizedBox(height: 10),
               SizedBox(

@@ -178,7 +178,7 @@ abstract final class FirestoreStreamLinter {
 
     // Also print to console for visibility in `flutter run` output.
     if (kDebugMode) {
-      print(buffer.toString());
+      debugPrint(buffer.toString());
     }
   }
 

@@ -16,6 +16,7 @@ import '../../../core/theme.dart';
 import '../../../services/diagnostic_logger.dart';
 import '../../../services/camera_viewer_tracker.dart';
 import '../../../core/providers/firebase_providers.dart';
+import '../../../core/layout/app_layout.dart';
 import '../../../services/connection_recovery_handler.dart';
 import '../../../services/connection_health_check.dart';
 import '../../../core/flags/feature_flags.dart';
@@ -2280,9 +2281,10 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           _ensureAutoJoined(
               currentUser: currentUser, sessionState: sessionState);
           return LayoutBuilder(
-            builder: (context, constraints) => constraints.maxWidth > 1200
-                ? _buildDesktopLayout(room, currentUser, sessionState)
-                : _buildMobileLayout(room, currentUser, sessionState),
+            builder: (context, constraints) =>
+                constraints.maxWidth >= AppBreakpoints.desktop
+                    ? _buildDesktopLayout(room, currentUser, sessionState)
+                    : _buildMobileLayout(room, currentUser, sessionState),
           );
         },
       ),
