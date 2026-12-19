@@ -30,6 +30,7 @@ const {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } = require("firebase/firestore");
 
 const rules = fs.readFileSync(
@@ -1337,6 +1338,48 @@ describe("firestore rules", () => {
     }));
   });
 
+  it("allows the client profile fallback batch without server-managed email", async () => {
+    const selfDb = testEnv.authenticatedContext("user-1").firestore();
+    const batch = writeBatch(selfDb);
+
+    batch.set(doc(selfDb, "users", "user-1"), {
+      uid: "user-1",
+      username: "Completed User",
+      displayName: "Completed User",
+      isComplete: true,
+      updatedAt: serverTimestamp(),
+    }, {merge: true});
+    batch.set(doc(selfDb, "profile_public", "user-1"), {
+      userId: "user-1",
+      age: 30,
+      location: "Chicago",
+      relationshipStatus: "Single",
+      galleryUrls: ["gallery.jpg"],
+      interests: [],
+      updatedAt: serverTimestamp(),
+    }, {merge: true});
+    batch.set(doc(selfDb, "preferences", "user-1"), {
+      userId: "user-1",
+      themeId: "midnight",
+      updatedAt: serverTimestamp(),
+    }, {merge: true});
+    batch.set(doc(selfDb, "users", "user-1", "privacy", "settings"), {
+      isPrivate: false,
+      updatedAt: serverTimestamp(),
+    }, {merge: true});
+    batch.set(doc(selfDb, "users", "user-1", "adult_profile", "details"), {
+      userId: "user-1",
+      enabled: false,
+      updatedAt: serverTimestamp(),
+    }, {merge: true});
+
+    await assertSucceeds(batch.commit());
+    await assertFails(updateDoc(doc(selfDb, "users", "user-1"), {
+      email: "changed@example.com",
+      updatedAt: serverTimestamp(),
+    }));
+  });
+
   it("allows room host to create mod_log entries and denies non-host", async () => {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       const db = context.firestore();
@@ -1884,6 +1927,35 @@ describe("firestore rules", () => {
       mutedBy: deleteField(),
       updatedAt: serverTimestamp(),
     }));
+  });
+
+  it("allows production room creation but rejects client-created test rooms", async () => {
+    const hostDb = testEnv.authenticatedContext("host-1").firestore();
+    const roomData = {
+      name: "Production room",
+      meta: {title: "Production room"},
+      hostId: "host-1",
+      ownerId: "host-1",
+      isLive: true,
+      isAdult: false,
+      isTestRoom: false,
+      subscriberOnly: false,
+      audienceUserIds: ["host-1"],
+      stageUserIds: [],
+      memberCount: 1,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    await assertSucceeds(
+      setDoc(doc(hostDb, "rooms", "production-room"), roomData),
+    );
+    await assertFails(
+      setDoc(doc(hostDb, "rooms", "hidden-test-room"), {
+        ...roomData,
+        isTestRoom: true,
+      }),
+    );
   });
 
   it("limits room population updates to the caller's own audience lifecycle", async () => {

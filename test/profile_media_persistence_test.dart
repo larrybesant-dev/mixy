@@ -66,6 +66,7 @@ void main() {
     const profile = ProfileState(
       userId: 'tester',
       username: 'Tester',
+      email: 'tester@example.test',
       avatarUrl: 'https://storage.example.test/avatar.jpg',
       coverPhotoUrl: 'https://storage.example.test/cover.jpg',
       galleryUrls: [
@@ -97,6 +98,8 @@ void main() {
         await firestore.collection('profile_public').doc('tester').get();
     expect(saved.data()?['galleryUrls'], profile.galleryUrls);
     expect(saved.data()?['coverPhotoUrl'], profile.coverPhotoUrl);
+    final identity = await firestore.collection('users').doc('tester').get();
+    expect(identity.data(), isNot(contains('email')));
   });
 
   test('successful retry clears the previous save error', () async {
