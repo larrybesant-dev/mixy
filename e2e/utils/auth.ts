@@ -86,13 +86,17 @@ async function assertMixvyAppEndpoint(page: Page): Promise<void> {
   const authControls = page.locator(
     'input[aria-label*="mail" i]:visible, input[type="email"]:visible, input[aria-label*="password" i]:visible, input[type="password"]:visible',
   );
+  let lastSemanticsAttempt = Date.now();
   const hasAuthControls = await expect
     .poll(async () => {
       const count = await authControls.count();
-      if (count < 2) await enableFlutterSemantics(page);
+      if (count < 2 && Date.now() - lastSemanticsAttempt >= 5000) {
+        lastSemanticsAttempt = Date.now();
+        await enableFlutterSemantics(page);
+      }
       return authControls.count();
     }, {
-      timeout: 30000,
+      timeout: 45000,
       message: 'Expected MixVy email and password controls after Flutter startup',
     })
     .toBeGreaterThanOrEqual(2)
@@ -240,14 +244,14 @@ async function enterFlutterText(
   input: Locator,
   value: string,
 ): Promise<void> {
-  await input.fill(value);
-  const entered = await input.inputValue().catch(() => '');
+  await input.fill(value, { timeout: 15000 }).catch(() => {});
+  const entered = await input.inputValue({ timeout: 5000 }).catch(() => '');
   if (entered === value) return;
 
-  await input.click();
+  await input.click({ timeout: 10000 });
   await input.press('ControlOrMeta+A');
   await input.pressSequentially(value, { delay: 10 });
-  if (await input.inputValue().catch(() => '') !== value) {
+  if (await input.inputValue({ timeout: 5000 }).catch(() => '') !== value) {
     throw new Error('Flutter text field did not accept the requested value.');
   }
 }
