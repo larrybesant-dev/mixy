@@ -708,6 +708,7 @@ service cloud.firestore {
           'isLive',
           'endedAt',
           'isAdult',
+          'isTestRoom',
           'subscriberOnly',
           'creatorId',
           'allowGuestAccess',
@@ -756,6 +757,10 @@ service cloud.firestore {
         )
         && request.resource.data.isLive is bool
         && request.resource.data.isAdult is bool
+        && (
+          !('isTestRoom' in request.resource.data)
+          || request.resource.data.isTestRoom == false
+        )
         && (
           !('subscriberOnly' in request.resource.data)
           || request.resource.data.subscriberOnly is bool

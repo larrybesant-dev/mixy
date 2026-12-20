@@ -1063,10 +1063,11 @@ class RoomService {
 
   Future<void> updateRoom(RoomModel room) async {
     final roomId = _normalizeRoomId(room.id);
-    await _roomsCollection.doc(roomId).update({
-      ...room.toJson(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    final payload = Map<String, dynamic>.from(room.toJson())
+      ..remove('isTestRoom')
+      ..remove('createdAt')
+      ..['updatedAt'] = FieldValue.serverTimestamp();
+    await _roomsCollection.doc(roomId).update(payload);
   }
 
   Future<void> setRoomLiveStatus(String roomId, {required bool isLive}) async {

@@ -746,6 +746,34 @@ void main() {
       expect(updated.data()?['isLive'], true);
     });
 
+    test('updateRoom preserves immutable room fields', () async {
+      final originalCreatedAt = Timestamp.fromDate(DateTime(2026, 1, 1));
+      await firestore.collection('rooms').doc('legacy-room').set({
+        'name': 'Original Room',
+        'hostId': 'host-1',
+        'isLive': true,
+        'isTestRoom': true,
+        'createdAt': originalCreatedAt,
+      });
+
+      await service.updateRoom(
+        RoomModel(
+          id: 'legacy-room',
+          name: 'Updated Room',
+          hostId: 'host-1',
+          isLive: true,
+          isTestRoom: false,
+          createdAt: Timestamp.fromDate(DateTime(2026, 2, 1)),
+        ),
+      );
+
+      final updated =
+          await firestore.collection('rooms').doc('legacy-room').get();
+      expect(updated.data()?['name'], 'Updated Room');
+      expect(updated.data()?['isTestRoom'], true);
+      expect(updated.data()?['createdAt'], originalCreatedAt);
+    });
+
     test('deleteRoom trims room id before delete', () async {
       await firestore.collection('rooms').doc('room-1').set({
         'name': 'Room One',

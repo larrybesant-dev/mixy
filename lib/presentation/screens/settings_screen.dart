@@ -353,7 +353,7 @@ class SettingsScreen extends ConsumerWidget {
               builder: (ctx) {
                 final isBeta =
                     ref.watch(isBetaTesterProvider).valueOrNull ?? false;
-                if (!isBeta || context.isExpandedLayout) {
+                if (!isBeta) {
                   return const SizedBox.shrink();
                 }
                 return Column(

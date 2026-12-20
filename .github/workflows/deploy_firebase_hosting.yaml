@@ -174,9 +174,10 @@ jobs:
           export GOOGLE_APPLICATION_CREDENTIALS=$(mktemp)
           echo "$SA_JSON" > $GOOGLE_APPLICATION_CREDENTIALS
           
-          # Deploy to Firebase Hosting using the repo's configured hosting target
+          # Deploy Hosting alongside Firestore rules, indexes, and Storage rules
+          # so production backend rules stay in sync with the web client
           # (.firebaserc -> target "default" maps to site "mixvy-v2").
-          firebase deploy --only hosting:default --project mixvy-v2
+          firebase deploy --only hosting:default,firestore:rules,firestore:indexes,storage --project mixvy-v2
           
           rm -f $GOOGLE_APPLICATION_CREDENTIALS
         env:

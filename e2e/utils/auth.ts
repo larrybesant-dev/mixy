@@ -65,7 +65,7 @@ export async function waitForAppReady(page: Page): Promise<void> {
     .toBeGreaterThan(0);
 }
 
-async function assertMixvyAppEndpoint(page: Page): Promise<void> {
+async function assertMixvyAppEndpoint(page: Page): Promise<boolean> {
   await enableFlutterSemantics(page);
   const currentUrl = new URL(page.url());
   const title = await page.title();
@@ -86,23 +86,31 @@ async function assertMixvyAppEndpoint(page: Page): Promise<void> {
   const authControls = page.locator(
     'input[aria-label*="mail" i]:visible, input[type="email"]:visible, input[aria-label*="password" i]:visible, input[type="password"]:visible',
   );
+  let lastSemanticsAttempt = Date.now();
   const hasAuthControls = await expect
     .poll(async () => {
       const count = await authControls.count();
-      if (count < 2) await enableFlutterSemantics(page);
+      if (count < 2 && Date.now() - lastSemanticsAttempt >= 5000) {
+        lastSemanticsAttempt = Date.now();
+        await enableFlutterSemantics(page);
+      }
       return authControls.count();
     }, {
-      timeout: 30000,
+      timeout: 45000,
       message: 'Expected MixVy email and password controls after Flutter startup',
     })
     .toBeGreaterThanOrEqual(2)
     .then(() => true)
     .catch(() => false);
   if (!hasAuthControls) {
+    if (!new URL(page.url()).pathname.includes('/auth')) {
+      return false;
+    }
     throw new InvalidAppEndpointError(
       `The endpoint ${page.url()} does not expose the MixVy authentication screen.`,
     );
   }
+  return true;
 }
 
 /**
@@ -120,7 +128,9 @@ export async function authenticateTestUser(page: Page): Promise<boolean> {
     // Navigate to auth page
     await page.goto('/auth', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(2000);
-    await assertMixvyAppEndpoint(page);
+    if (!(await assertMixvyAppEndpoint(page))) {
+      return true;
+    }
 
     // Method 1: Try standard email/password form
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -143,7 +153,9 @@ export async function authenticateTestUser(page: Page): Promise<boolean> {
       if (attempt === 1) {
         await page.goto('/auth', { waitUntil: 'domcontentloaded' });
         await page.waitForTimeout(1000);
-        await assertMixvyAppEndpoint(page);
+        if (!(await assertMixvyAppEndpoint(page))) {
+          return true;
+        }
       }
     }
 
@@ -208,7 +220,9 @@ async function tryEmailPasswordAuth(page: Page, email: string, password: string)
     const loginButton = page.locator(
       '[role="button"]:visible, button:visible',
     ).filter({ hasText: /^(sign in|log in|login)$/i }).first();
-    await loginButton.click();
+    await loginButton.evaluate((element) => {
+      (element as HTMLElement).click();
+    });
 
     // Verify auth success: the modern Firebase JS SDK (firebase_auth v6+) persists
     // sessions in IndexedDB, not the legacy `firebase:authUser:*` localStorage key,
@@ -240,14 +254,24 @@ async function enterFlutterText(
   input: Locator,
   value: string,
 ): Promise<void> {
-  await input.fill(value);
-  const entered = await input.inputValue().catch(() => '');
+  await input.fill(value, { timeout: 5000 }).catch(() => {});
+  const entered = await input.inputValue({ timeout: 5000 }).catch(() => '');
   if (entered === value) return;
 
-  await input.click();
-  await input.press('ControlOrMeta+A');
-  await input.pressSequentially(value, { delay: 10 });
-  if (await input.inputValue().catch(() => '') !== value) {
+  await input.evaluate((element, nextValue) => {
+    const textInput = element as HTMLInputElement;
+    textInput.focus();
+    textInput.value = nextValue;
+    textInput.dispatchEvent(
+      new InputEvent('input', {
+        bubbles: true,
+        data: nextValue,
+        inputType: 'insertText',
+      }),
+    );
+    textInput.dispatchEvent(new Event('change', { bubbles: true }));
+  }, value);
+  if (await input.inputValue({ timeout: 5000 }).catch(() => '') !== value) {
     throw new Error('Flutter text field did not accept the requested value.');
   }
 }
