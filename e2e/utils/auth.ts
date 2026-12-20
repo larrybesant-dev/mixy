@@ -212,7 +212,9 @@ async function tryEmailPasswordAuth(page: Page, email: string, password: string)
     const loginButton = page.locator(
       '[role="button"]:visible, button:visible',
     ).filter({ hasText: /^(sign in|log in|login)$/i }).first();
-    await loginButton.click();
+    await loginButton.evaluate((element) => {
+      (element as HTMLElement).click();
+    });
 
     // Verify auth success: the modern Firebase JS SDK (firebase_auth v6+) persists
     // sessions in IndexedDB, not the legacy `firebase:authUser:*` localStorage key,
@@ -244,13 +246,23 @@ async function enterFlutterText(
   input: Locator,
   value: string,
 ): Promise<void> {
-  await input.fill(value, { timeout: 15000 }).catch(() => {});
+  await input.fill(value, { timeout: 5000 }).catch(() => {});
   const entered = await input.inputValue({ timeout: 5000 }).catch(() => '');
   if (entered === value) return;
 
-  await input.click({ timeout: 10000 });
-  await input.press('ControlOrMeta+A');
-  await input.pressSequentially(value, { delay: 10 });
+  await input.evaluate((element, nextValue) => {
+    const textInput = element as HTMLInputElement;
+    textInput.focus();
+    textInput.value = nextValue;
+    textInput.dispatchEvent(
+      new InputEvent('input', {
+        bubbles: true,
+        data: nextValue,
+        inputType: 'insertText',
+      }),
+    );
+    textInput.dispatchEvent(new Event('change', { bubbles: true }));
+  }, value);
   if (await input.inputValue({ timeout: 5000 }).catch(() => '') !== value) {
     throw new Error('Flutter text field did not accept the requested value.');
   }
