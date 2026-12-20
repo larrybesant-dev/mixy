@@ -11,12 +11,12 @@ import 'premium_entitlement.dart';
 import '../../shared/widgets/app_page_scaffold.dart';
 
 // Velvet Noir brand tokens
-const _vSurface = Color(0xFF0B0B0B);
+const _vSurface = Color(0xFF0B0D14);
 const _vCard = Color(0xFF141414);
-const _vPrimary = Color(0xFFD4AF37);
-const _vSecondary = Color(0xFF781E2B);
-const _vCream = Color(0xFFF7EDE2);
-const _vOutline = Color(0x22D4AF37);
+const _vPrimary = Color(0xFF00E5FF);
+const _vSecondary = Color(0xFFFF2E93);
+const _vCream = Color(0xFFF8FAFC);
+const _vOutline = Color(0x2200E5FF);
 
 class VipScreen extends ConsumerStatefulWidget {
   const VipScreen({super.key});
@@ -203,7 +203,7 @@ class _VipScreenState extends ConsumerState<VipScreen> {
                       accentColor: const Color(0xFFB8C0C8),
                       gradientColors: const [
                         Color(0xFF1A1E22),
-                        Color(0xFF0B0B0B),
+                        Color(0xFF0B0D14),
                       ],
                       icon: Icons.star_outline_rounded,
                       isBusy: _checkoutInProgress,
@@ -305,7 +305,7 @@ class _VipScreenState extends ConsumerState<VipScreen> {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF1A1200), Color(0xFF0B0B0B)],
+          colors: [Color(0xFF1A1200), Color(0xFF0B0D14)],
         ),
       ),
       child: Column(
@@ -316,7 +316,7 @@ class _VipScreenState extends ConsumerState<VipScreen> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: const RadialGradient(
-                colors: [Color(0xFFD4AF37), Color(0xFF8C6020)],
+                colors: [Color(0xFF00E5FF), Color(0xFF7B61FF)],
               ),
               boxShadow: [
                 BoxShadow(
@@ -811,7 +811,7 @@ class _TierCard extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                    colors: [Color(0xFFD4AF37), Color(0xFF8C6020)],
+                    colors: [Color(0xFF00E5FF), Color(0xFF7B61FF)],
                   ),
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [

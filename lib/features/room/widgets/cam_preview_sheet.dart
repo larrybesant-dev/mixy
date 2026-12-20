@@ -147,14 +147,14 @@ class _CamPreviewSheetState extends State<CamPreviewSheet> {
                             children: [
                               Icon(
                                 Icons.videocam_off,
-                                color: Color(0xFFB09080),
+                                color: Color(0xFFA8B0C2),
                                 size: 32,
                               ),
                               SizedBox(height: 6),
                               Text(
                                 'Camera not started yet',
                                 style: TextStyle(
-                                  color: Color(0xFFB09080),
+                                  color: Color(0xFFA8B0C2),
                                   fontSize: 12,
                                 ),
                               ),
@@ -179,13 +179,13 @@ class _CamPreviewSheetState extends State<CamPreviewSheet> {
                       height: 14,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Color(0xFFD4A853),
+                        color: Color(0xFF00E5FF),
                       ),
                     ),
                     SizedBox(width: 8),
                     Text(
                       'Loading devices…',
-                      style: TextStyle(color: Color(0xFFB09080), fontSize: 12),
+                      style: TextStyle(color: Color(0xFFA8B0C2), fontSize: 12),
                     ),
                   ],
                 ),
@@ -221,7 +221,7 @@ class _CamPreviewSheetState extends State<CamPreviewSheet> {
                   onPressed: widget.onCancel,
                   style: OutlinedButton.styleFrom(
                     side: const BorderSide(color: Color(0xFF3A3E47)),
-                    foregroundColor: const Color(0xFFB09080),
+                    foregroundColor: const Color(0xFFA8B0C2),
                     padding: const EdgeInsets.symmetric(vertical: 11),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
@@ -235,7 +235,7 @@ class _CamPreviewSheetState extends State<CamPreviewSheet> {
                 child: ElevatedButton(
                   onPressed: widget.onConfirm,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFD4A853),
+                    backgroundColor: const Color(0xFF00E5FF),
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 11),
                     shape: RoundedRectangleBorder(
@@ -277,14 +277,14 @@ class _DeviceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 16, color: const Color(0xFFD4A853)),
+        Icon(icon, size: 16, color: const Color(0xFF00E5FF)),
         const SizedBox(width: 6),
         SizedBox(
           width: 72,
           child: Text(
             label,
             style: const TextStyle(
-              color: Color(0xFFB09080),
+              color: Color(0xFFA8B0C2),
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),

@@ -32,7 +32,7 @@ class RealtimeOpsScreen extends ConsumerWidget {
             children: [
               _SectionCard(
                 title: 'Presence',
-                accent: const Color(0xFFD4AF37),
+                accent: const Color(0xFF00E5FF),
                 metrics: [
                   _Metric('Firestore online', '${ops.firestoreOnlineUsers}'),
                   _Metric('Parity mismatches', '${ops.parityMismatchCount}'),
@@ -42,7 +42,7 @@ class RealtimeOpsScreen extends ConsumerWidget {
               ),
               _SectionCard(
                 title: 'Rooms',
-                accent: const Color(0xFF9B2535),
+                accent: const Color(0xFFFF2E93),
                 metrics: [
                   _Metric('Discoverable', '${ops.discoverableCount}'),
                   _Metric('Warm', '${ops.warmCount}'),

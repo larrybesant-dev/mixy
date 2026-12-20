@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -42,11 +43,10 @@ Future<void> main() async {
 
   if (kIsWeb) {
     setUrlStrategy(PathUrlStrategy());
+    // Exposes the semantics tree up front so accessible selectors work
+    // without the manual "Enable accessibility" click.
+    SemanticsBinding.instance.ensureSemantics();
   }
-
-  var firebaseInitialized = false;
-  Object? firebaseInitializationError;
-  StackTrace? firebaseInitializationStackTrace;
 
   // Initialize Firebase native platform bindings cleanly BEFORE layout initialization
   try {
@@ -69,8 +69,6 @@ Future<void> main() async {
       startWebVitalsMonitoring();
       debugPrint('[Firebase] Firestore web transport configured');
     }
-    firebaseInitialized = true;
-    startup.markFirebaseReady(success: true);
 
     // Setup production logging: Route [MIXVY_DEBUG] logs to Firebase Crashlytics
     // only on platforms where the plugin is available.
@@ -111,20 +109,9 @@ Future<void> main() async {
         '(debug build or Crashlytics unsupported platform).',
       );
     }
-  } catch (e, stackTrace) {
-    firebaseInitializationError = e;
-    firebaseInitializationStackTrace = stackTrace;
-    startup.markFirebaseReady(
-      success: false,
-      error: e,
-      stackTrace: stackTrace,
-    );
+  } catch (e) {
     debugPrint('[Firebase] Firebase initialization failed: $e');
-    Logger.error(
-      'Firebase initialization failed',
-      error: e,
-      stackTrace: stackTrace,
-    );
+    Logger.error('Firebase initialization failed', error: e);
   }
 
   // App Check — Phase 1: instrumentation only, NOT enforced anywhere.
@@ -192,15 +179,6 @@ Future<void> main() async {
     }
   }
 
-  startup.markBootstrapResolved(
-    resolution: firebaseInitialized
-        ? BootstrapResolution.ready
-        : BootstrapResolution.degraded,
-    detail: firebaseInitialized ? 'firebase=ready' : 'firebase=failed',
-    error: firebaseInitializationError,
-    stackTrace: firebaseInitializationStackTrace,
-  );
-
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
     LaunchMonitoring.record(
@@ -234,10 +212,6 @@ Future<void> main() async {
     );
     return true;
   };
-
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    startup.markFirstFrameRendered();
-  });
 
   runApp(
     ProviderScope(

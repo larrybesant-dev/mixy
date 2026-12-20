@@ -136,7 +136,7 @@ class _FloatingWhisperPanelWidgetState
                     const Icon(
                       Icons.drag_indicator,
                       size: 18,
-                      color: Color(0xFFB09080),
+                      color: Color(0xFFA8B0C2),
                     ),
                     const SizedBox(width: 6),
                     Expanded(
@@ -254,7 +254,7 @@ class _Bubble extends StatelessWidget {
               style: const TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 12,
-                color: Color(0xFFD4A853),
+                color: Color(0xFF00E5FF),
               ),
             ),
             TextSpan(

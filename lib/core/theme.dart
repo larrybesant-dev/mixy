@@ -1,43 +1,45 @@
-// MIXVY Velvet Noir design system
+// MIXVY Neon Noir design system
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/font_fallbacks.dart';
 
-// ── MIXVY Brand Design Tokens — Locked ──────────────────────────────────────
-// Jet Black · Deep Wine Red · Gold · Soft Cream
-// COLOR SYSTEM — DO NOT DEVIATE FROM THESE VALUES
+// ── MIXVY Brand Design Tokens ────────────────────────────────────────────────
+// Electric Cyan · Neon Violet · Vibrant Magenta · Deep Obsidian
 class VelvetNoir {
-  static const Color surface = Color(0xFF0B0B0B);
-  static const Color surfaceLow = Color(0xFF121212);
-  static const Color surfaceContainer = Color(0xFF181818);
-  static const Color surfaceHigh = Color(0xFF202020);
-  static const Color surfaceBright = Color(0xFF282828);
-  static const Color surfaceHighest = Color(0xFF303030);
+  static const Color surface = Color(0xFF0B0D14);
+  static const Color surfaceLow = Color(0xFF10131D);
+  static const Color surfaceContainer = Color(0xFF131622);
+  static const Color surfaceHigh = Color(0xFF141826);
+  static const Color surfaceBright = Color(0xFF1A1F30);
+  static const Color surfaceHighest = Color(0xFF20263A);
 
-  static const Color primary = Color(0xFFD4AF37);
-  static const Color primaryDim = Color(0xFFA98C2B);
-  static const Color secondary = Color(0xFF781E2B);
-  static const Color secondaryBright = Color(0xFF9B2535);
-  static const Color gold = Color(0xFFD4AF37);
+  static const Color primary = Color(0xFF00E5FF);
+  static const Color neonViolet = Color(0xFF7B61FF);
+  static const Color primaryDim = neonViolet;
+  static const Color secondary = Color(0xFFFF2E93);
+  static const Color secondaryBright = Color(0xFFFF2E93);
+  static const Color gold = primary;
 
-  static const Color onSurface = Color(0xFFF7EDE2);
-  static const Color onSurfaceVariant = Color(0xB3F7EDE2);
-  static const Color outlineVariant = Color(0x33781E2B);
+  static const Color onSurface = Color(0xFFF8FAFC);
+  static const Color onSurfaceVariant = Color(0xB3F8FAFC);
+  static const Color outlineVariant = Color(0xFF232942);
+  static const Color ink = Color(0xFF090B10);
 
   // Status
   static const Color error = Color(0xFFB3261E);
-  static const Color liveGlow = Color(0xFF9B2535);
+  static const Color success = Color(0xFF22C55E);
+  static const Color liveGlow = success;
 
   // Gradients
   static const LinearGradient primaryGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [primary, primaryDim],
+    colors: [primary, neonViolet, secondary],
   );
   static const LinearGradient neonGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [primary, secondary],
+    colors: [primary, neonViolet, secondary],
   );
 
   // Glassmorphism utility
@@ -65,15 +67,15 @@ final ThemeData midnightCreativeTheme = ThemeData(
     secondary: VelvetNoir.secondary,
     surface: VelvetNoir.surface,
     error: VelvetNoir.error,
-    onPrimary: VelvetNoir.surface,
-    onSecondary: VelvetNoir.surface,
+    onPrimary: VelvetNoir.ink,
+    onSecondary: VelvetNoir.onSurface,
     onSurface: VelvetNoir.onSurface,
     onError: VelvetNoir.surface,
     surfaceContainerLow: VelvetNoir.surfaceLow,
     surfaceContainer: VelvetNoir.surfaceContainer,
     surfaceContainerHigh: VelvetNoir.surfaceHigh,
     surfaceContainerHighest: VelvetNoir.surfaceHighest,
-    outline: Color(0x1AFFFFFF),
+    outline: VelvetNoir.outlineVariant,
   ),
   textTheme: TextTheme(
     // Display & Headline — Montserrat (elegant bold)
@@ -202,7 +204,7 @@ final ThemeData midnightCreativeTheme = ThemeData(
     color: VelvetNoir.surfaceBright,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(8),
-      side: const BorderSide(color: Color(0x1AFFFFFF)),
+      side: const BorderSide(color: VelvetNoir.outlineVariant),
     ),
   ),
   inputDecorationTheme: InputDecorationTheme(
@@ -225,7 +227,7 @@ final ThemeData midnightCreativeTheme = ThemeData(
   elevatedButtonTheme: ElevatedButtonThemeData(
     style: ElevatedButton.styleFrom(
       backgroundColor: VelvetNoir.primary,
-      foregroundColor: VelvetNoir.surface,
+      foregroundColor: VelvetNoir.ink,
       minimumSize: const Size(88, 52),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       textStyle: const TextStyle(
@@ -239,7 +241,7 @@ final ThemeData midnightCreativeTheme = ThemeData(
   filledButtonTheme: FilledButtonThemeData(
     style: FilledButton.styleFrom(
       backgroundColor: VelvetNoir.primary,
-      foregroundColor: VelvetNoir.surface,
+      foregroundColor: VelvetNoir.ink,
       minimumSize: const Size(88, 52),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     ),

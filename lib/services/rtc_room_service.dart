@@ -50,6 +50,8 @@ abstract class RtcRoomService {
   bool get isLocalAudioMuted;
   bool get supportsCameraSwitch => false;
   bool get supportsSystemAudioSharing => false;
+  bool get isTurnFallbackActive => false;
+  String? get connectionWarning => null;
 
   /// Current connection state (idle, connecting, connected, degraded, reconnecting, failed).
   /// Updated by the service's internal recovery handler.

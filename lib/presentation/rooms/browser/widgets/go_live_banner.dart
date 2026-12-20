@@ -23,15 +23,11 @@ class GoLiveBanner extends StatelessWidget {
       child: Container(
         height: 88,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF2A1800), Color(0xFF6B3D00), Color(0xFFD4A853)],
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-          ),
+          gradient: VelvetNoir.primaryGradient,
           borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFFD4A853).withValues(alpha: 0.22),
+              color: const Color(0xFF00E5FF).withValues(alpha: 0.22),
               blurRadius: 24,
               offset: const Offset(0, 8),
             ),
@@ -112,11 +108,13 @@ class GoLiveBanner extends StatelessWidget {
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(30),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+                      border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.25)),
                     ),
                     child: Text(
                       'GO LIVE',

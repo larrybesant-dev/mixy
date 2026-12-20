@@ -242,7 +242,7 @@ class _ProfileMusicPlayerState extends State<ProfileMusicPlayer> {
                         const Icon(
                           Icons.music_note_rounded,
                           size: 13,
-                          color: Color(0xFFD4A853),
+                          color: Color(0xFF00E5FF),
                         ),
                         const SizedBox(width: 4),
                         Expanded(

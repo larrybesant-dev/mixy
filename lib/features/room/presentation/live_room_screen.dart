@@ -16,6 +16,7 @@ import '../../../core/theme.dart';
 import '../../../services/diagnostic_logger.dart';
 import '../../../services/camera_viewer_tracker.dart';
 import '../../../core/providers/firebase_providers.dart';
+import '../../../core/layout/app_layout.dart';
 import '../../../services/connection_recovery_handler.dart';
 import '../../../services/connection_health_check.dart';
 import '../../../core/flags/feature_flags.dart';
@@ -32,6 +33,7 @@ import '../providers/connection_recovery_provider.dart';
 import '../providers/floating_cam_provider.dart';
 import '../providers/camera_viewer_presence_provider.dart';
 import '../providers/room_gift_provider.dart';
+import '../providers/room_followers_provider.dart';
 import '../repository/room_repository.dart';
 import '../services/room_session_service.dart';
 import '../widgets/network_health_widget.dart';
@@ -377,7 +379,7 @@ class _RoomAnnouncementMarqueeState extends State<_RoomAnnouncementMarquee>
       borderRadius: BorderRadius.circular(8),
       child: Container(
         height: 28,
-        color: const Color(0x220B0B0B),
+        color: const Color(0x220B0D14),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
@@ -2280,9 +2282,10 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           _ensureAutoJoined(
               currentUser: currentUser, sessionState: sessionState);
           return LayoutBuilder(
-            builder: (context, constraints) => constraints.maxWidth > 1200
-                ? _buildDesktopLayout(room, currentUser, sessionState)
-                : _buildMobileLayout(room, currentUser, sessionState),
+            builder: (context, constraints) =>
+                constraints.maxWidth >= AppBreakpoints.desktop
+                    ? _buildDesktopLayout(room, currentUser, sessionState)
+                    : _buildMobileLayout(room, currentUser, sessionState),
           );
         },
       ),
@@ -2344,8 +2347,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   Widget _buildMobileLayout(
       RoomModel room, User? currentUser, RoomSessionState sessionState) {
     final currentUserId = currentUser?.uid ?? '';
-    final stageHeight = (MediaQuery.sizeOf(context).height * 0.32)
-        .clamp(220.0, 320.0)
+    // Leaves the chat feed enough height on short phones.
+    final stageHeight = (MediaQuery.sizeOf(context).height * 0.28)
+        .clamp(180.0, 300.0)
         .toDouble();
     final isHostLike = currentUserId.isNotEmpty &&
         (room.hostId == currentUserId ||
@@ -2802,6 +2806,10 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         }
 
         final service = webrtcState!.service!;
+        // The session flag is an optimistic UI intent; the engine's capture
+        // state decides whether the camera is actually live.
+        final isCameraLive =
+            sessionState.isVideoEnabled && webrtcState.isLocalVideoCapturing;
         final currentUser = ref.read(firebaseAuthProvider).currentUser;
         final localViewerIds = currentUser == null
             ? const <String>{}
@@ -2818,7 +2826,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
 
         final gridEntries =
             <({String key, String label, Widget view, bool isLocal})>[];
-        if (sessionState.isVideoEnabled) {
+        if (isCameraLive) {
           gridEntries.add((
             key: 'local',
             label: 'You',
@@ -3336,8 +3344,8 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                     spacing: 8,
                     children: [
                       _buildStatusBadge(
-                        sessionState.isVideoEnabled ? 'Video ON' : 'Video OFF',
-                        sessionState.isVideoEnabled
+                        isCameraLive ? 'Video ON' : 'Video OFF',
+                        isCameraLive
                             ? VelvetNoir.liveGlow
                             : VelvetNoir.surfaceHighest,
                       ),
@@ -3696,9 +3704,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0x22781E2B),
+                  color: const Color(0x22FF2E93),
                   borderRadius: BorderRadius.circular(3),
-                  border: Border.all(color: const Color(0x66781E2B)),
+                  border: Border.all(color: const Color(0x66FF2E93)),
                 ),
                 child: Text(
                   '$liveBroadcasters broadcasting',
@@ -3745,12 +3753,14 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           const SizedBox(height: 8),
           Consumer(
             builder: (context, consumerRef, _) {
-              final followerIds = consumerRef
-                      .watch(roomFollowerIdsStreamProvider(room.id))
+              final followerIds =
+                  consumerRef
+                      .watch(roomFollowerIdsProvider(room.id))
                       .valueOrNull ??
                   const <String>[];
               final isFollowing = currentUser != null &&
                   followerIds.contains(currentUser.uid);
+
               return Row(
                 children: [
                   if (currentUser != null)
@@ -3775,7 +3785,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                           fontWeight: FontWeight.w700,
                         ),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 8),
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
                       ),
                     ),
                   const SizedBox(width: 10),
@@ -3944,7 +3956,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                             : null,
                         child: Container(
                           color: msg.isWhisper
-                              ? const Color(0x33781E2B)
+                              ? const Color(0x33FF2E93)
                               : Colors.transparent,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
@@ -3999,12 +4011,12 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                                             padding: const EdgeInsets.symmetric(
                                                 horizontal: 6, vertical: 1),
                                             decoration: BoxDecoration(
-                                              color: const Color(0x33781E2B),
+                                              color: const Color(0x33FF2E93),
                                               borderRadius:
                                                   BorderRadius.circular(999),
                                               border: Border.all(
                                                   color:
-                                                      const Color(0x55781E2B)),
+                                                      const Color(0x55FF2E93)),
                                             ),
                                             child: Text(
                                               badgeTitleById[senderId]!,
@@ -4044,9 +4056,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
             margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: const Color(0x33781E2B),
+              color: const Color(0x33FF2E93),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0x55781E2B)),
+              border: Border.all(color: const Color(0x55FF2E93)),
             ),
             child: Row(
               children: [
@@ -4178,6 +4190,11 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
             ?.service
             ?.supportsSystemAudioSharing ??
         false;
+    final isCameraLive = sessionState.isVideoEnabled &&
+        (ref
+                .watch(activeRoomWebRTCProvider(widget.roomId))
+                ?.isLocalVideoCapturing ??
+            false);
     final controls = <Widget>[
       if (!sessionState.hasJoined)
         FilledButton.icon(
@@ -4193,21 +4210,17 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         )
       else ...[
         FilledButton.icon(
-          onPressed: () => _toggleVideo(!sessionState.isVideoEnabled),
-          icon: Icon(sessionState.isVideoEnabled
-              ? Icons.videocam
-              : Icons.videocam_off),
-          label: Text(sessionState.isVideoEnabled ? 'Camera' : 'Camera Off'),
+          onPressed: () => _toggleVideo(!isCameraLive),
+          icon: Icon(isCameraLive ? Icons.videocam : Icons.videocam_off),
+          label: Text(isCameraLive ? 'Camera' : 'Camera Off'),
           style: FilledButton.styleFrom(
-            backgroundColor: sessionState.isVideoEnabled
-                ? VelvetNoir.primary
-                : VelvetNoir.surfaceHighest,
-            foregroundColor: sessionState.isVideoEnabled
-                ? VelvetNoir.surface
-                : VelvetNoir.onSurfaceVariant,
+            backgroundColor:
+                isCameraLive ? VelvetNoir.primary : VelvetNoir.surfaceHighest,
+            foregroundColor:
+                isCameraLive ? VelvetNoir.surface : VelvetNoir.onSurfaceVariant,
           ),
         ),
-        if (sessionState.isVideoEnabled && supportsCameraSwitch)
+        if (isCameraLive && supportsCameraSwitch)
           FilledButton.icon(
             onPressed: _switchCamera,
             icon: const Icon(Icons.cameraswitch_outlined),
@@ -4345,10 +4358,14 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   BorderSide(color: VelvetNoir.primary.withValues(alpha: 0.2))),
         ),
         child: compact
-            ? SingleChildScrollView(
+            // Wrapped rows stay inside the width; the height cap keeps chat
+            // visible on short phones, so extra rows scroll vertically.
+            ? KeyedSubtree(
                 key: const ValueKey('mobile-room-controls'),
-                scrollDirection: Axis.horizontal,
-                child: controlList,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 128),
+                  child: SingleChildScrollView(child: controlList),
+                ),
               )
             : controlList,
       ),

@@ -37,14 +37,14 @@ class TopEightCarousel extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.star, color: Color(0xFFD4AF37), size: 20),
+                      const Icon(Icons.star, color: Color(0xFF00E5FF), size: 20),
                       const SizedBox(width: 8),
                       Text(
                         'Top 8 Friends',
                         style: GoogleFonts.montserrat(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
-                          color: const Color(0xFFD4AF37), // Gold accent
+                          color: const Color(0xFF00E5FF), // Gold accent
                         ),
                       ),
                     ],
@@ -56,7 +56,7 @@ class TopEightCarousel extends ConsumerWidget {
                       },
                       child: const Text(
                         'Edit',
-                        style: TextStyle(color: Color(0xFFD4AF37), fontSize: 12),
+                        style: TextStyle(color: Color(0xFF00E5FF), fontSize: 12),
                       ),
                     ),
                 ],
@@ -79,7 +79,7 @@ class TopEightCarousel extends ConsumerWidget {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: const Color(0xFFD4AF37),
+                              color: const Color(0xFF00E5FF),
                               width: 2,
                             ),
                             boxShadow: [

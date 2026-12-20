@@ -19,7 +19,6 @@ class SchemaMutationService {
     'username',
     'usernameLower',
     'displayName',
-    'email',
     'photoUrl',
     'bio',
     'isPrivate',
@@ -64,6 +63,7 @@ class SchemaMutationService {
     ..._profilePublicFields,
     ..._preferencesFields,
     ..._verificationFields,
+    'email',
   };
 
   bool _hasRequiredProfileData(Map<String, dynamic> data) {
@@ -136,7 +136,6 @@ class SchemaMutationService {
       'username': publicUsername,
       'usernameLower': publicUsername.toLowerCase(),
       'displayName': publicDisplayName,
-      'email': user.email ?? '',
       'photoUrl': user.photoURL ?? existingData['photoUrl'],
       'isComplete': isComplete,
       'updatedAt': now,

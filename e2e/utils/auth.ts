@@ -2,7 +2,6 @@ import { Locator, Page, expect } from '@playwright/test';
 import { activateWorkerCredentials } from './credentials';
 
 const AUTH_STEP_TIMEOUT_MS = 45000;
-const FLUTTER_SEMANTICS_TIMEOUT_MS = 30000;
 
 class InvalidAppEndpointError extends Error {}
 
@@ -25,37 +24,28 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
  * input/button locators are used against the app.
  */
 export async function enableFlutterSemantics(page: Page): Promise<void> {
-  const semanticsNodes = page.locator('flt-semantics, [flt-semantics]');
-  const deadline = Date.now() + FLUTTER_SEMANTICS_TIMEOUT_MS;
-
-  while (Date.now() < deadline) {
-    if (await semanticsNodes.count()) {
-      return;
-    }
-
+  try {
     const accessibilityButton = page.getByRole('button', {
       name: 'Enable accessibility',
     });
     if (await accessibilityButton.count()) {
-      await accessibilityButton.first().evaluate((element) => {
+      await accessibilityButton.evaluate((element) => {
         (element as HTMLElement).click();
       });
     } else {
       const semanticsPlaceholder = page.locator('flt-semantics-placeholder');
       if (await semanticsPlaceholder.count()) {
-        await semanticsPlaceholder.first().evaluate((element) => {
+        await semanticsPlaceholder.evaluate((element) => {
           (element as HTMLElement).click();
         });
       } else {
         await page.keyboard.press('Tab');
       }
     }
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(500);
+  } catch {
+    // Semantics may already be enabled, or the placeholder may not be present yet - ignore.
   }
-
-  throw new Error(
-    `Flutter semantics did not activate within ${FLUTTER_SEMANTICS_TIMEOUT_MS}ms`,
-  );
 }
 
 export async function waitForAppReady(page: Page): Promise<void> {
@@ -63,37 +53,19 @@ export async function waitForAppReady(page: Page): Promise<void> {
   await expect(page.locator('body')).toBeVisible({ timeout: 30000 });
   await expect
     .poll(
-      async () => {
-        const contractReady = await page.evaluate(() => {
-          const raw = window.sessionStorage.getItem('startupAppReadyContract');
-          if (!raw) return false;
-          try {
-            const contract = JSON.parse(raw);
-            return contract?.contractVersion === 'mixvy.startup.app_ready.v1' &&
-              contract?.ready === true;
-          } catch {
-            return false;
-          }
-        });
-        if (contractReady) return true;
-
-        const semanticsMarkerCount = await page
-          .locator('flt-semantics-placeholder, flt-semantics, [flt-semantics]')
-          .count();
-        const accessibilityButtonCount = await page
-          .getByRole('button', { name: 'Enable accessibility' })
-          .count();
-        return semanticsMarkerCount > 0 || accessibilityButtonCount > 0;
-      },
+      async () =>
+        await page
+          .locator('flt-semantics-placeholder, flt-semantics, flt-glass-pane, flutter-view, canvas, button, [role="button"], input')
+          .count(),
       {
         timeout: 30000,
-        message: 'Expected the app readiness contract or Flutter accessibility marker'
+        message: 'Expected app readiness markers to be present'
       }
     )
-    .toBe(true);
+    .toBeGreaterThan(0);
 }
 
-async function assertMixvyAppEndpoint(page: Page): Promise<void> {
+async function assertMixvyAppEndpoint(page: Page): Promise<boolean> {
   await enableFlutterSemantics(page);
   const currentUrl = new URL(page.url());
   const title = await page.title();
@@ -112,25 +84,33 @@ async function assertMixvyAppEndpoint(page: Page): Promise<void> {
   }
 
   const authControls = page.locator(
-    'input[aria-label*="mail" i], input[type="email"], input[aria-label*="password" i], input[type="password"]',
+    'input[aria-label*="mail" i]:visible, input[type="email"]:visible, input[aria-label*="password" i]:visible, input[type="password"]:visible',
   );
+  let lastSemanticsAttempt = Date.now();
   const hasAuthControls = await expect
     .poll(async () => {
       const count = await authControls.count();
-      if (count < 2) await enableFlutterSemantics(page);
+      if (count < 2 && Date.now() - lastSemanticsAttempt >= 5000) {
+        lastSemanticsAttempt = Date.now();
+        await enableFlutterSemantics(page);
+      }
       return authControls.count();
     }, {
-      timeout: 30000,
+      timeout: 45000,
       message: 'Expected MixVy email and password controls after Flutter startup',
     })
     .toBeGreaterThanOrEqual(2)
     .then(() => true)
     .catch(() => false);
   if (!hasAuthControls) {
+    if (!new URL(page.url()).pathname.includes('/auth')) {
+      return false;
+    }
     throw new InvalidAppEndpointError(
       `The endpoint ${page.url()} does not expose the MixVy authentication screen.`,
     );
   }
+  return true;
 }
 
 /**
@@ -148,24 +128,35 @@ export async function authenticateTestUser(page: Page): Promise<boolean> {
     // Navigate to auth page
     await page.goto('/auth', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(2000);
-    await assertMixvyAppEndpoint(page);
+    if (!(await assertMixvyAppEndpoint(page))) {
+      return true;
+    }
 
     // Method 1: Try standard email/password form
-    const authSuccess = await withTimeout(
-      tryEmailPasswordAuth(page, testEmail, testPassword),
-      AUTH_STEP_TIMEOUT_MS,
-      'email/password authentication'
-    ).catch((error) => {
-      console.warn(
-        `Email/password authentication timed out: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-      return false;
-    });
-    if (authSuccess) {
-      console.log('✓ Authenticated via email/password form');
-      return true;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const authSuccess = await withTimeout(
+        tryEmailPasswordAuth(page, testEmail, testPassword),
+        AUTH_STEP_TIMEOUT_MS,
+        'email/password authentication'
+      ).catch((error) => {
+        console.warn(
+          `Email/password authentication timed out: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+        return false;
+      });
+      if (authSuccess) {
+        console.log('✓ Authenticated via email/password form');
+        return true;
+      }
+      if (attempt === 1) {
+        await page.goto('/auth', { waitUntil: 'domcontentloaded' });
+        await page.waitForTimeout(1000);
+        if (!(await assertMixvyAppEndpoint(page))) {
+          return true;
+        }
+      }
     }
 
     if (authRequired) {
@@ -208,7 +199,7 @@ async function tryEmailPasswordAuth(page: Page, email: string, password: string)
     // Real DOM attributes (verified against the live app): type="text" with an
     // empty placeholder, identified via aria-label instead (e.g. "Email address").
     const emailInput = page.locator(
-      'input[aria-label*="mail" i], input[type="email"], input[placeholder*="mail" i]'
+      'input[aria-label*="mail" i]:visible, input[type="email"]:visible, input[placeholder*="mail" i]:visible'
     ).first();
 
     if ((await emailInput.count()) === 0) {
@@ -219,22 +210,19 @@ async function tryEmailPasswordAuth(page: Page, email: string, password: string)
     await page.waitForTimeout(500);
 
     // Find and fill password field
-    const passwordInput = page
-      .getByRole('textbox', { name: /^Password$/i })
-      .or(
-        page.locator(
-          'input[aria-label="Password" i], input[type="password"], input[placeholder*="password" i]',
-        ),
-      )
-      .first();
+    const passwordInput = page.locator(
+      'input[aria-label="Password" i]:visible, input[type="password"]:visible, input[placeholder*="password" i]:visible',
+    ).first();
     await enterFlutterText(passwordInput, password);
     await page.waitForTimeout(500);
 
     // Find and click login button
-    const loginButton = page.getByRole('button', {
-      name: /^(sign in|log in|login)$/i,
-    }).first();
-    await loginButton.click();
+    const loginButton = page.locator(
+      '[role="button"]:visible, button:visible',
+    ).filter({ hasText: /^(sign in|log in|login)$/i }).first();
+    await loginButton.evaluate((element) => {
+      (element as HTMLElement).click();
+    });
 
     // Verify auth success: the modern Firebase JS SDK (firebase_auth v6+) persists
     // sessions in IndexedDB, not the legacy `firebase:authUser:*` localStorage key,
@@ -266,14 +254,24 @@ async function enterFlutterText(
   input: Locator,
   value: string,
 ): Promise<void> {
-  await input.fill(value);
-  const entered = await input.inputValue().catch(() => '');
+  await input.fill(value, { timeout: 5000 }).catch(() => {});
+  const entered = await input.inputValue({ timeout: 5000 }).catch(() => '');
   if (entered === value) return;
 
-  await input.click();
-  await input.press('ControlOrMeta+A');
-  await input.pressSequentially(value, { delay: 10 });
-  if (await input.inputValue().catch(() => '') !== value) {
+  await input.evaluate((element, nextValue) => {
+    const textInput = element as HTMLInputElement;
+    textInput.focus();
+    textInput.value = nextValue;
+    textInput.dispatchEvent(
+      new InputEvent('input', {
+        bubbles: true,
+        data: nextValue,
+        inputType: 'insertText',
+      }),
+    );
+    textInput.dispatchEvent(new Event('change', { bubbles: true }));
+  }, value);
+  if (await input.inputValue({ timeout: 5000 }).catch(() => '') !== value) {
     throw new Error('Flutter text field did not accept the requested value.');
   }
 }

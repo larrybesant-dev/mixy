@@ -4,9 +4,14 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mixvy/core/theme.dart';
 import 'package:mixvy/core/providers/firebase_providers.dart';
 import 'package:mixvy/features/room/controllers/room_management_controller.dart';
+import 'package:mixvy/features/room/providers/camera_viewer_presence_provider.dart';
+import 'package:mixvy/features/room/providers/room_session_provider.dart';
+import 'package:mixvy/features/room/providers/room_webrtc_provider.dart';
+import 'package:mixvy/features/room/room_controller.dart';
 import 'package:mixvy/models/room_model.dart';
 
 /// Modal for room owner/admin to manage room settings, admins, and photos
@@ -183,7 +188,7 @@ class _RoomManagementModalState extends ConsumerState<RoomManagementModal>
         body: TabBarView(
           controller: _tabController,
           children: [
-            _buildSettingsTab(managementState),
+            _buildSettingsTab(managementState, permissions),
             _buildAdminsTab(managementState, permissions),
             _buildPhotosTab(managementState, permissions),
           ],
@@ -193,7 +198,7 @@ class _RoomManagementModalState extends ConsumerState<RoomManagementModal>
   }
 
   /// Settings tab: Edit room name, description, rules, lock status
-  Widget _buildSettingsTab(RoomManagementState state) {
+  Widget _buildSettingsTab(RoomManagementState state, RoomPermissions? permissions) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -381,6 +386,30 @@ class _RoomManagementModalState extends ConsumerState<RoomManagementModal>
                     ),
             ),
           ),
+          if (permissions?.isOwner ?? false) ...[
+            const SizedBox(height: 32),
+            Text(
+              'Danger Zone',
+              style: GoogleFonts.raleway(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: Colors.redAccent,
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: state.isLoading ? null : _confirmEndRoom,
+                icon: const Icon(Icons.stop_circle_outlined),
+                label: const Text('End Room'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.redAccent,
+                  side: const BorderSide(color: Colors.redAccent),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -755,6 +784,65 @@ class _RoomManagementModalState extends ConsumerState<RoomManagementModal>
         ),
       ),
     );
+  }
+
+  Future<void> _confirmEndRoom() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('End Room?'),
+        content: const Text('This closes the room for everyone. Are you sure?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('End Room'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final navigator = Navigator.of(context);
+    final router = GoRouter.of(context);
+    final ended = await ref
+        .read(roomManagementProvider.notifier)
+        .endRoom(roomId: widget.roomId);
+    if (ended) {
+      await _teardownLocalRoomSession();
+      navigator.pop();
+      router.go('/rooms');
+    }
+  }
+
+  // Mirrors the banner Leave path so the connected-room banner clears after End Room.
+  Future<void> _teardownLocalRoomSession() async {
+    final roomId = widget.roomId;
+    final userId = FirebaseAuth.instance.currentUser?.uid ?? '';
+    try {
+      if (userId.isNotEmpty) {
+        await ref
+            .read(cameraViewerPresenceServiceProvider)
+            .clearActiveViews(roomId: roomId, viewerId: userId);
+      }
+      await ref.read(roomControllerProvider(roomId).notifier).leaveRoom();
+    } catch (error) {
+      debugPrint('End room: leave cleanup failed: $error');
+    } finally {
+      try {
+        await ref.read(activeRoomWebRTCProvider(roomId).notifier).disconnect();
+      } catch (error) {
+        debugPrint('End room: media disconnect failed: $error');
+      }
+      ref.read(roomSessionProvider(roomId).notifier).reset();
+      if (ref.read(activeRoomIdProvider) == roomId) {
+        ref.read(activeRoomIdProvider.notifier).state = null;
+      }
+    }
   }
 
   Future<void> _saveRoomSettings() async {

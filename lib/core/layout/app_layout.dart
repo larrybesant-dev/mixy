@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 class AppBreakpoints {
   static const double compact = 600;
+  static const double desktop = 900;
   static const double medium = 960;
   static const double expanded = 1280;
 }
@@ -17,8 +18,7 @@ extension AppLayoutContext on BuildContext {
   bool get isExpandedLayout => screenWidth >= AppBreakpoints.medium;
 
   double get contentMaxWidth {
-    if (screenWidth >= AppBreakpoints.expanded) return 1120;
-    if (screenWidth >= AppBreakpoints.medium) return 960;
+    if (screenWidth >= AppBreakpoints.desktop) return 1200;
     return screenWidth;
   }
 
@@ -37,6 +37,3 @@ extension AppLayoutContext on BuildContext {
   EdgeInsets get pagePadding =>
       EdgeInsets.symmetric(horizontal: pageHorizontalPadding);
 }
-
-
-

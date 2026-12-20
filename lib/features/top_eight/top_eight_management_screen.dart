@@ -36,12 +36,12 @@ class _TopEightManagementScreenState extends ConsumerState<TopEightManagementScr
         title: Text(
           'Manage Top 8',
           style: GoogleFonts.playfairDisplay(
-            color: const Color(0xFFD4AF37),
+            color: const Color(0xFF00E5FF),
             fontWeight: FontWeight.bold,
           ),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Color(0xFFD4AF37)),
+        iconTheme: const IconThemeData(color: Color(0xFF00E5FF)),
       ),
       body: Column(
         children: [
@@ -60,7 +60,7 @@ class _TopEightManagementScreenState extends ConsumerState<TopEightManagementScr
                       child: Text(
                         'Your Top 8 (Drag to reorder)',
                         style: GoogleFonts.montserrat(
-                          color: const Color(0xFFD4AF37),
+                          color: const Color(0xFF00E5FF),
                           fontWeight: FontWeight.bold,
                           fontSize: 16,
                         ),
@@ -116,7 +116,7 @@ class _TopEightManagementScreenState extends ConsumerState<TopEightManagementScr
               },
             ),
           ),
-          const Divider(color: Color(0xFFD4AF37), thickness: 0.5),
+          const Divider(color: Color(0xFF00E5FF), thickness: 0.5),
           // Search/Friends List Section
           Expanded(
             flex: 3,
@@ -131,7 +131,7 @@ class _TopEightManagementScreenState extends ConsumerState<TopEightManagementScr
                     decoration: InputDecoration(
                       hintText: 'Search friends...',
                       hintStyle: const TextStyle(color: Colors.grey),
-                      prefixIcon: const Icon(Icons.search, color: Color(0xFFD4AF37)),
+                      prefixIcon: const Icon(Icons.search, color: Color(0xFF00E5FF)),
                       filled: true,
                       fillColor: const Color(0xFF1A1416),
                       border: OutlineInputBorder(
@@ -175,7 +175,7 @@ class _TopEightManagementScreenState extends ConsumerState<TopEightManagementScr
                             ),
                             title: Text(friend.username, style: const TextStyle(color: Colors.white)),
                             trailing: IconButton(
-                              icon: const Icon(Icons.add_circle_outline, color: Color(0xFFD4AF37)),
+                              icon: const Icon(Icons.add_circle_outline, color: Color(0xFF00E5FF)),
                               onPressed: () async {
                                 final messenger = ScaffoldMessenger.of(context);
                                 if (topEightIds.length >= 8) {

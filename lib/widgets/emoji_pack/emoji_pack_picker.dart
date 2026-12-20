@@ -89,7 +89,7 @@ class _EmojiPackPickerSheetState extends ConsumerState<_EmojiPackPickerSheet>
         decoration: const BoxDecoration(
           color: Color(0xFF110D0F),
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border(top: BorderSide(color: Color(0x40D4AF37), width: 1)),
+          border: Border(top: BorderSide(color: Color(0x4000E5FF), width: 1)),
         ),
         child: Column(
           children: [

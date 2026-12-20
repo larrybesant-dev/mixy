@@ -390,6 +390,46 @@ class RoomManagementController extends Notifier<RoomManagementState> {
       state = state.copyWith(error: 'Failed to remove member: ${e.toString()}');
     }
   }
+
+  /// Ends the room for everyone (isLive: false). Owner only: Firestore rules
+  /// reject isLive/endedAt writes from admins.
+  Future<bool> endRoom({required String roomId}) async {
+    final currentUser = _auth.currentUser;
+    if (currentUser == null) {
+      state = state.copyWith(error: 'User not authenticated');
+      return false;
+    }
+
+    state = state.copyWith(isLoading: true, error: null);
+
+    try {
+      final room = await _roomGateway.getRoomModel(roomId);
+      if (room == null) {
+        state = state.copyWith(isLoading: false, error: 'Room not found');
+        return false;
+      }
+      final permissions = RoomPermissions(
+        currentUserId: currentUser.uid,
+        room: room,
+      );
+      if (!permissions.isOwner) {
+        state = state.copyWith(isLoading: false, error: 'Only the room owner can end this room');
+        return false;
+      }
+
+      await _roomGateway.updateRoom(roomId, {
+        'isLive': false,
+        'endedAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      state = state.copyWith(isLoading: false, successMessage: 'Room ended');
+      return true;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: 'Failed to end room: ${e.toString()}');
+      return false;
+    }
+  }
 }
 
 /// Riverpod provider for room management controller

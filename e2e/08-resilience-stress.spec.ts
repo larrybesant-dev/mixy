@@ -52,7 +52,7 @@ test.describe.serial('MixVy resilience stress', () => {
           .getByRole('button', { name: /^Rooms(?: Rooms)?$/ })
           .click();
         await page
-          .getByRole('button', { name: /^Messages(?: Messages)?$/ })
+          .getByRole('button', { name: /^Inbox(?: Inbox)?$/ })
           .click();
       }
       await expect(page).toHaveURL(/\/messages(?:$|[/?#])/);
@@ -66,7 +66,7 @@ test.describe.serial('MixVy resilience stress', () => {
       await page.context().setOffline(false);
 
       await page
-        .getByRole('button', { name: /^Messages(?: Messages)?$/ })
+        .getByRole('button', { name: /^Inbox(?: Inbox)?$/ })
         .click();
       await expect(page.getByText('Inbox', { exact: true }).first()).toBeVisible();
       expect(diagnostics.pageErrors).toEqual([]);

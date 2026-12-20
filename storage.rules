@@ -28,6 +28,38 @@ service firebase.storage {
         && resource.metadata.ownerUid == request.auth.uid;
     }
 
+    function roomDocument(roomId) {
+      return firestore.get(
+        /databases/(default)/documents/rooms/$(roomId)
+      );
+    }
+
+    function canReadRoomMedia(roomId) {
+      return signedIn()
+        && firestore.exists(
+          /databases/(default)/documents/rooms/$(roomId)
+        )
+        && (
+          firestore.exists(
+            /databases/(default)/documents/rooms/$(roomId)/participants/$(request.auth.uid)
+          )
+          || firestore.exists(
+            /databases/(default)/documents/rooms/$(roomId)/members/$(request.auth.uid)
+          )
+          || roomDocument(roomId).data.get('hostId', '') == request.auth.uid
+          || roomDocument(roomId).data.get('ownerId', '') == request.auth.uid
+          || (
+            roomDocument(roomId).data.get('adminUserIds', []) is list
+            && roomDocument(roomId).data.get('adminUserIds', [])
+              .hasAny([request.auth.uid])
+          )
+          || request.auth.token.get('admin', false) == true
+          || firestore.exists(
+            /databases/(default)/documents/roles/admins/members/$(request.auth.uid)
+          )
+        );
+    }
+
     // 5MB limit for images. Strictly allow only common web formats.
     function isImageUpload() {
       return request.resource != null
@@ -104,8 +136,7 @@ service firebase.storage {
     // ---------------------------------------------------------------------
 
     match /rooms/{roomId}/{allPaths=**} {
-      // Room content is readable by any signed-in user.
-      allow read: if signedIn();
+      allow read: if canReadRoomMedia(roomId);
       // Room assets are owner-bound using immutable metadata ownerUid.
       // Upload clients must set SettableMetadata(customMetadata: {'ownerUid': uid}).
       allow create: if signedIn()
