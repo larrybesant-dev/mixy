@@ -136,7 +136,7 @@ class LiveRoomAppBarActions extends StatelessWidget {
                   width: 16,
                   height: 16,
                   decoration: const BoxDecoration(
-                    color: Color(0xFFD4A853),
+                    color: Color(0xFF00E5FF),
                     shape: BoxShape.circle,
                   ),
                   child: Center(

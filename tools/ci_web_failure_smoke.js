@@ -1,6 +1,6 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { chromium } from 'playwright';
+const fs = require('fs/promises');
+const path = require('path');
+const { chromium } = require('playwright');
 
 const APP_URL = process.env.STARTUP_APP_URL || 'http://127.0.0.1:9090/';
 const REPORT_PATH = process.env.WEB_SMOKE_REPORT_PATH || 'tools/reports/web_failure_smoke_report.json';
@@ -63,13 +63,6 @@ async function waitForUiFallbackOrSurface(page, timeoutMs) {
       };
     }
 
-    if (hasSurface) {
-      return {
-        mode: 'flutter-surface',
-        contractReady: Boolean(contract && contract.ready === true),
-      };
-    }
-
     await page.waitForTimeout(250);
   }
 
@@ -97,19 +90,15 @@ async function runSlow3gScenario(browser) {
 
 async function runOfflineScenario(browser) {
   const context = await browser.newContext();
+  await context.setOffline(true);
   const page = await context.newPage();
 
-  await page.route('**/*', async (route) => {
-    const requestUrl = new URL(route.request().url());
-    const appUrl = new URL(APP_URL);
-    if (requestUrl.origin === appUrl.origin) {
-      await route.continue();
-      return;
-    }
-    await route.abort('internetdisconnected');
-  });
+  try {
+    await page.goto(APP_URL, { waitUntil: 'domcontentloaded', timeout: 15000 });
+  } catch (_) {
+    // Navigation can fail while offline; fallback UI state is still the target.
+  }
 
-  await page.goto(APP_URL, { waitUntil: 'domcontentloaded', timeout: 15000 });
   const state = await waitForUiFallbackOrSurface(page, 20000);
   await context.close();
   return state;

@@ -467,7 +467,7 @@ class _CameraWallState extends ConsumerState<CameraWall> {
                         Text(
                           'Page ${overflowPage + 1} of $overflowPageCount',
                           style: const TextStyle(
-                            color: Color(0xFFB09080),
+                            color: Color(0xFFA8B0C2),
                             fontSize: 12,
                           ),
                         ),
@@ -779,7 +779,7 @@ class _CameraWallState extends ConsumerState<CameraWall> {
                       child: Text(
                         'Waiting for others to join video...',
                         style: TextStyle(
-                          color: Color(0xFFB09080),
+                          color: Color(0xFFA8B0C2),
                           fontSize: 13,
                         ),
                       ),
@@ -893,11 +893,11 @@ class _CameraWallTileFrameState extends State<_CameraWallTileFrame>
 
   @override
   Widget build(BuildContext context) {
-    const npSurfaceContainer = Color(0xFF0B0B0B); // Jet Black
-    const npSurfaceHigh = Color(0xFF1C1617); // elevated surface
+    const npSurfaceContainer = Color(0xFF0B0D14); // Jet Black
+    const npSurfaceHigh = Color(0xFF141826); // elevated surface
     final npGold = VelvetNoir.gold; // Gold — host/mic holder
     final npCyan = VelvetNoir.primary; // Cyan — speaking glow
-    const npOnVariant = Color(0xFFAD9585); // muted cream
+    const npOnVariant = Color(0xFFA8B0C2); // muted cream
     const npGoldBright = Color(0xFFFFD700); // Bright gold for shimmer
 
     final radius = widget.compact ? 8.0 : 10.0;
@@ -918,7 +918,7 @@ class _CameraWallTileFrameState extends State<_CameraWallTileFrame>
                   ? shimmerColor ?? npGold
                   : widget.speaking
                       ? npCyan
-                      : const Color(0x20D4AF37);
+                      : const Color(0x2000E5FF);
 
           final double borderWidth =
               (widget.isPinned || widget.hasMic || widget.speaking) ? 2.0 : 1.0;
@@ -945,7 +945,7 @@ class _CameraWallTileFrameState extends State<_CameraWallTileFrame>
                       if (widget.speaking)
                         BoxShadow(
                           color:
-                              const Color(0xFF9B2535).withValues(alpha: 0.15),
+                              const Color(0xFFFF2E93).withValues(alpha: 0.15),
                           blurRadius: 8,
                           spreadRadius: 0,
                         ),
@@ -961,7 +961,7 @@ class _CameraWallTileFrameState extends State<_CameraWallTileFrame>
                           ),
                           // Secondary layer: wine-red outer glow for luxury effect
                           BoxShadow(
-                            color: const Color(0xFF9B2535)
+                            color: const Color(0xFFFF2E93)
                                 .withValues(alpha: 0.15 + (pulseValue * 0.15)),
                             blurRadius: 6 + (pulseValue * 4),
                             spreadRadius: 2,
@@ -1267,7 +1267,7 @@ class _TileActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const npOnVariant = Color(0xFFAD9585);
+    const npOnVariant = Color(0xFFA8B0C2);
     return Tooltip(
       message: tooltip,
       child: InkWell(
@@ -1432,7 +1432,7 @@ class _ResizableTileState extends State<_ResizableTile> {
                     width: 16,
                     height: 16,
                     decoration: const BoxDecoration(
-                      color: Color(0x50D4A853),
+                      color: Color(0x5000E5FF),
                       borderRadius: BorderRadius.only(
                         topLeft: Radius.circular(4),
                         bottomRight: Radius.circular(10),

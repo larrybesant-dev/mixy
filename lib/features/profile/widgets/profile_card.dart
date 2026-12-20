@@ -384,7 +384,7 @@ class ProfileActivitySection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Divider(height: 1, color: Color(0x1FF7EDE2)),
+        const Divider(height: 1, color: Color(0x1FF8FAFC)),
         const SizedBox(height: 10),
         Text(
           'Recent activity',
@@ -400,7 +400,7 @@ class ProfileActivitySection extends StatelessWidget {
           if (i < rows.length - 1) const SizedBox(height: 8),
         ],
         const SizedBox(height: 10),
-        const Divider(height: 1, color: Color(0x1FF7EDE2)),
+        const Divider(height: 1, color: Color(0x1FF8FAFC)),
       ],
     );
   }

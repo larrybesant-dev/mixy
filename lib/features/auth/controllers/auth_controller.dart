@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:developer' as developer;
-import 'package:flutter/foundation.dart' show kIsWeb, kDebugMode;
+import 'package:flutter/foundation.dart' show kIsWeb, kDebugMode, debugPrint;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -104,7 +104,7 @@ class AuthController extends Notifier<AuthState> {
 
     // Log phase changes for debugging bootstrap issues
     if (kDebugMode) {
-      print(
+      debugPrint(
           '[AuthController] Phase transition: ${previous.phase.name} -> ${nextState.phase.name} (source: $source)');
     }
 
@@ -323,8 +323,8 @@ class AuthController extends Notifier<AuthState> {
         await _completeRedirectSignInIfNeeded();
       } catch (e, st) {
         if (kDebugMode) {
-          print('[AuthController] Background init failed (non-fatal): $e');
-          print(st);
+          debugPrint('[AuthController] Background init failed (non-fatal): $e');
+          debugPrint('$st');
         }
       }
     });

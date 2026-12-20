@@ -3,11 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mixvy/core/theme.dart';
 
 void main() {
-  test('Velvet Noir keeps the locked MIXVY brand palette', () {
-    expect(VelvetNoir.surface, const Color(0xFF0B0B0B));
-    expect(VelvetNoir.primary, const Color(0xFFD4AF37));
-    expect(VelvetNoir.secondary, const Color(0xFF781E2B));
-    expect(VelvetNoir.onSurface, const Color(0xFFF7EDE2));
-    expect(VelvetNoir.liveGlow, const Color(0xFF9B2535));
+  test('Neon Noir uses the MIXVY logo palette', () {
+    expect(VelvetNoir.surface, const Color(0xFF0B0D14));
+    expect(VelvetNoir.primary, const Color(0xFF00E5FF));
+    expect(VelvetNoir.neonViolet, const Color(0xFF7B61FF));
+    expect(VelvetNoir.secondary, const Color(0xFFFF2E93));
+    expect(VelvetNoir.onSurface, const Color(0xFFF8FAFC));
+    expect(VelvetNoir.liveGlow, const Color(0xFF22C55E));
   });
 }

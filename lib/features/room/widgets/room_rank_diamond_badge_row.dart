@@ -31,8 +31,8 @@ class RoomRankDiamondBadgeRow extends StatelessWidget {
           _BadgePill(
             icon: Icons.workspace_premium_rounded,
             text: 'CROWN $rankTier',
-            bg: const Color(0x22D4AF37),
-            fg: const Color(0xFFD4AF37),
+            bg: const Color(0x2200E5FF),
+            fg: const Color(0xFF00E5FF),
             fontSize: fontSize,
             vert: vert,
             horz: horz,

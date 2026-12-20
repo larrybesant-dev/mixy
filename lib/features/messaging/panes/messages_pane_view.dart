@@ -570,7 +570,7 @@ class _ConversationsList extends ConsumerWidget {
             ),
           );
         }
-        return const Divider(indent: 52, height: 1, color: Color(0x18F7EDE2));
+        return const Divider(indent: 52, height: 1, color: Color(0x18F8FAFC));
       },
       itemBuilder: (context, index) => _ConversationTile(
         conversation: conversations[index],

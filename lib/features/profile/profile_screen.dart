@@ -41,19 +41,19 @@ class ProfileScreen extends ConsumerWidget {
       backgroundColor: const Color(0xFF0D0A0C),
       appBar: AppBar(
         backgroundColor: const Color(0xFF110D0F),
-        foregroundColor: const Color(0xFFF7EDE2),
+        foregroundColor: const Color(0xFFF8FAFC),
         elevation: 0,
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(
             height: 1,
-            color: const Color(0xFFD4AF37).withValues(alpha: 0.20),
+            color: const Color(0xFF00E5FF).withValues(alpha: 0.20),
           ),
         ),
         title: Text(
           'Profile',
           style: GoogleFonts.playfairDisplay(
-            color: const Color(0xFFD4AF37),
+            color: const Color(0xFF00E5FF),
             fontWeight: FontWeight.w700,
             fontSize: 20,
             letterSpacing: 0.5,
@@ -73,13 +73,13 @@ class ProfileScreen extends ConsumerWidget {
                         ?.isNotEmpty ??
                     false),
                 child:
-                    const Icon(Icons.people_outline, color: Color(0xFFAD9585)),
+                    const Icon(Icons.people_outline, color: Color(0xFFA8B0C2)),
               ),
               onPressed: () => context.push('/pending-requests'),
             ),
           IconButton(
             tooltip: 'Logout',
-            icon: const Icon(Icons.logout, color: Color(0xFFAD9585)),
+            icon: const Icon(Icons.logout, color: Color(0xFFA8B0C2)),
             onPressed: () async {
               await ref.read(authControllerProvider.notifier).logout();
               if (!context.mounted) return;
@@ -1553,8 +1553,8 @@ class _HeroCard extends StatelessWidget {
     }
 
     final vnUploadBtn = OutlinedButton.styleFrom(
-      foregroundColor: const Color(0xFFD4AF37),
-      side: const BorderSide(color: Color(0xFFD4AF37), width: 1.2),
+      foregroundColor: const Color(0xFF00E5FF),
+      side: const BorderSide(color: Color(0xFF00E5FF), width: 1.2),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       textStyle: const TextStyle(
@@ -1575,7 +1575,7 @@ class _HeroCard extends StatelessWidget {
         ),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: const Color(0xFFD4AF37).withValues(alpha: 0.28),
+          color: const Color(0xFF00E5FF).withValues(alpha: 0.28),
         ),
       ),
       child: Column(
@@ -1957,9 +1957,9 @@ class _ProfileActionBar extends StatelessWidget {
               ),
             ),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFD4AF37),
+              backgroundColor: const Color(0xFF00E5FF),
               foregroundColor: const Color(0xFF0D0A0C),
-              disabledBackgroundColor: Color(0xFFD4AF37),
+              disabledBackgroundColor: Color(0xFF00E5FF),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(999),
               ),
@@ -1986,19 +1986,19 @@ class _FactChip extends StatelessWidget {
         color: const Color(0xFF1A1416),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(
-          color: const Color(0xFFD4AF37).withValues(alpha: 0.22),
+          color: const Color(0xFF00E5FF).withValues(alpha: 0.22),
         ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: const Color(0xFFD4AF37)),
+          Icon(icon, size: 14, color: const Color(0xFF00E5FF)),
           const SizedBox(width: 6),
           Text(
             text,
             style: Theme.of(
               context,
-            ).textTheme.bodySmall?.copyWith(color: const Color(0xFFF7EDE2)),
+            ).textTheme.bodySmall?.copyWith(color: const Color(0xFFF8FAFC)),
           ),
         ],
       ),
@@ -2026,7 +2026,7 @@ class _SectionCard extends StatelessWidget {
         color: const Color(0xFF1A1416),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: const Color(0xFFD4AF37).withValues(alpha: 0.16),
+          color: const Color(0xFF00E5FF).withValues(alpha: 0.16),
         ),
       ),
       child: Column(
@@ -2036,7 +2036,7 @@ class _SectionCard extends StatelessWidget {
             title,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: const Color(0xFFD4AF37),
+                  color: const Color(0xFF00E5FF),
                 ),
           ),
           const SizedBox(height: 4),
@@ -2063,7 +2063,7 @@ class _StatTile extends StatelessWidget {
         color: const Color(0xFF1A1416),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: const Color(0xFFD4AF37).withValues(alpha: 0.20),
+          color: const Color(0xFF00E5FF).withValues(alpha: 0.20),
         ),
       ),
       child: Column(
@@ -2072,7 +2072,7 @@ class _StatTile extends StatelessWidget {
             value,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w800,
-                  color: const Color(0xFFD4AF37),
+                  color: const Color(0xFF00E5FF),
                 ),
           ),
           const SizedBox(height: 4),
@@ -2080,7 +2080,7 @@ class _StatTile extends StatelessWidget {
             label,
             style: Theme.of(
               context,
-            ).textTheme.bodySmall?.copyWith(color: const Color(0xFFAD9585)),
+            ).textTheme.bodySmall?.copyWith(color: const Color(0xFFA8B0C2)),
           ),
         ],
       ),
@@ -2168,9 +2168,9 @@ class _ColorSwatchRow extends StatelessWidget {
   final ValueChanged<String?> onSelected;
 
   static const _swatches = <String>[
-    '#D4A853', // champagne gold
-    '#C45E7A', // rose wine
-    '#8C6020', // deep amber
+    '#00E5FF', // champagne gold
+    '#FF2E93', // rose wine
+    '#7B61FF', // deep amber
     '#FF6E84', // blush
     '#FFA040', // orange
     '#F2EBE0', // warm cream

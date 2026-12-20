@@ -119,14 +119,14 @@ class _AdminEntitlementViewerScreenState
     final isAdmin = ref.watch(isAdminProvider).valueOrNull ?? false;
 
     return AppPageScaffold(
-      backgroundColor: const Color(0xFF0B0B0B),
+      backgroundColor: const Color(0xFF0B0D14),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B0B0B),
+        backgroundColor: const Color(0xFF0B0D14),
         surfaceTintColor: Colors.transparent,
         title: Text(
           'Entitlement Support',
           style: GoogleFonts.playfairDisplay(
-            color: const Color(0xFFD4AF37),
+            color: const Color(0xFF00E5FF),
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -156,7 +156,7 @@ class _AdminEntitlementViewerScreenState
                     style: GoogleFonts.raleway(
                       color: _actionMessage!.contains('failed')
                           ? Colors.red.shade300
-                          : const Color(0xFFF7EDE2),
+                          : const Color(0xFFF8FAFC),
                       fontSize: 12,
                     ),
                   ),
@@ -186,11 +186,11 @@ class _SupportHeaderCard extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
         gradient: const LinearGradient(
-          colors: [Color(0xFF1A1200), Color(0xFF0B0B0B)],
+          colors: [Color(0xFF1A1200), Color(0xFF0B0D14)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        border: Border.all(color: const Color(0x22D4AF37)),
+        border: Border.all(color: const Color(0x2200E5FF)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -198,7 +198,7 @@ class _SupportHeaderCard extends StatelessWidget {
           Text(
             'Billing truth surface',
             style: GoogleFonts.playfairDisplay(
-              color: const Color(0xFFD4AF37),
+              color: const Color(0xFF00E5FF),
               fontSize: 22,
               fontWeight: FontWeight.w700,
             ),
@@ -207,7 +207,7 @@ class _SupportHeaderCard extends StatelessWidget {
           Text(
             'Look up a user by exact UID or email, inspect current entitlement state, and review the latest entitlement events before changing anything.',
             style: GoogleFonts.raleway(
-              color: const Color(0xFFF7EDE2).withValues(alpha: 0.75),
+              color: const Color(0xFFF8FAFC).withValues(alpha: 0.75),
               fontSize: 13,
               height: 1.55,
             ),
@@ -238,7 +238,7 @@ class _LookupCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFF141414),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0x22D4AF37)),
+        border: Border.all(color: const Color(0x2200E5FF)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -246,7 +246,7 @@ class _LookupCard extends StatelessWidget {
           Text(
             'Lookup user',
             style: GoogleFonts.raleway(
-              color: const Color(0xFFF7EDE2),
+              color: const Color(0xFFF8FAFC),
               fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
@@ -254,11 +254,11 @@ class _LookupCard extends StatelessWidget {
           const SizedBox(height: 12),
           TextField(
             controller: controller,
-            style: GoogleFonts.raleway(color: const Color(0xFFF7EDE2)),
+            style: GoogleFonts.raleway(color: const Color(0xFFF8FAFC)),
             decoration: InputDecoration(
               hintText: 'uid_123 or user@example.com',
               hintStyle: GoogleFonts.raleway(
-                color: const Color(0xFFF7EDE2).withValues(alpha: 0.35),
+                color: const Color(0xFFF8FAFC).withValues(alpha: 0.35),
               ),
               filled: true,
               fillColor: const Color(0xFF0F0F0F),
@@ -331,8 +331,8 @@ class _ResolvedUserPanel extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: isActive
-                      ? const Color(0x44D4AF37)
-                      : const Color(0x33781E2B),
+                      ? const Color(0x4400E5FF)
+                      : const Color(0x33FF2E93),
                 ),
               ),
               child: Column(
@@ -344,7 +344,7 @@ class _ResolvedUserPanel extends ConsumerWidget {
                         child: Text(
                           username?.isNotEmpty == true ? username! : userId,
                           style: GoogleFonts.playfairDisplay(
-                            color: const Color(0xFFF7EDE2),
+                            color: const Color(0xFFF8FAFC),
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
                           ),
@@ -358,7 +358,7 @@ class _ResolvedUserPanel extends ConsumerWidget {
                     Text(
                       email!,
                       style: GoogleFonts.raleway(
-                        color: const Color(0xFFF7EDE2).withValues(alpha: 0.7),
+                        color: const Color(0xFFF8FAFC).withValues(alpha: 0.7),
                         fontSize: 13,
                       ),
                     ),
@@ -409,7 +409,7 @@ class _ResolvedUserPanel extends ConsumerWidget {
               decoration: BoxDecoration(
                 color: const Color(0xFF141414),
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0x22D4AF37)),
+                border: Border.all(color: const Color(0x2200E5FF)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -417,7 +417,7 @@ class _ResolvedUserPanel extends ConsumerWidget {
                   Text(
                     'Recent entitlement events',
                     style: GoogleFonts.raleway(
-                      color: const Color(0xFFF7EDE2),
+                      color: const Color(0xFFF8FAFC),
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
@@ -427,7 +427,7 @@ class _ResolvedUserPanel extends ConsumerWidget {
                     Text(
                       'No entitlement events found for this user.',
                       style: GoogleFonts.raleway(
-                        color: const Color(0xFFF7EDE2).withValues(alpha: 0.6),
+                        color: const Color(0xFFF8FAFC).withValues(alpha: 0.6),
                         fontSize: 13,
                       ),
                     )
@@ -459,16 +459,16 @@ class _StatusChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: active ? const Color(0x22D4AF37) : const Color(0x33781E2B),
+        color: active ? const Color(0x2200E5FF) : const Color(0x33FF2E93),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(
-          color: active ? const Color(0x55D4AF37) : const Color(0x55781E2B),
+          color: active ? const Color(0x5500E5FF) : const Color(0x55FF2E93),
         ),
       ),
       child: Text(
         active ? 'VIP ACTIVE' : 'VIP INACTIVE',
         style: GoogleFonts.raleway(
-          color: active ? const Color(0xFFD4AF37) : const Color(0xFFF7EDE2),
+          color: active ? const Color(0xFF00E5FF) : const Color(0xFFF8FAFC),
           fontSize: 12,
           fontWeight: FontWeight.w700,
         ),
@@ -490,7 +490,7 @@ class _InfoRow extends StatelessWidget {
       child: RichText(
         text: TextSpan(
           style: GoogleFonts.raleway(
-            color: const Color(0xFFF7EDE2),
+            color: const Color(0xFFF8FAFC),
             fontSize: 13,
             height: 1.5,
           ),
@@ -534,7 +534,7 @@ class _EventTile extends StatelessWidget {
           Text(
             type,
             style: GoogleFonts.raleway(
-              color: const Color(0xFFD4AF37),
+              color: const Color(0xFF00E5FF),
               fontSize: 13,
               fontWeight: FontWeight.w700,
             ),
@@ -543,7 +543,7 @@ class _EventTile extends StatelessWidget {
           Text(
             '$createdAt • source=$source',
             style: GoogleFonts.raleway(
-              color: const Color(0xFFF7EDE2).withValues(alpha: 0.6),
+              color: const Color(0xFFF8FAFC).withValues(alpha: 0.6),
               fontSize: 12,
             ),
           ),
@@ -557,7 +557,7 @@ class _EventTile extends StatelessWidget {
                   'session=$sessionId',
               ].join(' • '),
               style: GoogleFonts.raleway(
-                color: const Color(0xFFF7EDE2).withValues(alpha: 0.82),
+                color: const Color(0xFFF8FAFC).withValues(alpha: 0.82),
                 fontSize: 12,
               ),
             ),
@@ -579,7 +579,7 @@ class _AdminAccessRequired extends StatelessWidget {
         child: Text(
           'Admin access required.',
           style: GoogleFonts.raleway(
-            color: const Color(0xFFF7EDE2),
+            color: const Color(0xFFF8FAFC),
             fontSize: 15,
           ),
         ),

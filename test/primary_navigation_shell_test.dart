@@ -35,9 +35,10 @@ void main() {
       findsNothing,
     );
     expect(find.byType(NavigationRail), findsOneWidget);
-    expect(find.text('Messenger'), findsOneWidget);
+    expect(find.text('Inbox'), findsOneWidget);
+    expect(find.text('Quick Chat'), findsOneWidget);
 
-    await tester.tap(find.text('Messenger'));
+    await tester.tap(find.text('Quick Chat'));
     expect(friendsSelected, isTrue);
 
     expect(find.text('Find People'), findsOneWidget);
@@ -76,7 +77,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(NavigationRail), findsNothing);
-    expect(find.text('Messenger'), findsNothing);
+    expect(find.text('Quick Chat'), findsNothing);
     expect(find.text('Find People'), findsNothing);
     expect(find.text('Settings'), findsNothing);
     expect(find.text('Profile'), findsOneWidget);

@@ -119,12 +119,12 @@ class StageAndAudienceView extends ConsumerWidget {
               padding: EdgeInsets.fromLTRB(16, 32, 16, 12),
               child: Row(
                 children: [
-                  Icon(Icons.people_outline, size: 14, color: Color(0xFFAD9585)),
+                  Icon(Icons.people_outline, size: 14, color: Color(0xFFA8B0C2)),
                   SizedBox(width: 8),
                   Text(
                     'AUDIENCE',
                     style: TextStyle(
-                      color: Color(0xFFAD9585),
+                      color: Color(0xFFA8B0C2),
                       fontSize: 11,
                       fontWeight: FontWeight.w900,
                       letterSpacing: 1.5,

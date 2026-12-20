@@ -6,14 +6,14 @@ import 'package:google_fonts/google_fonts.dart';
 import '../controllers/room_state.dart';
 import 'room_rank_diamond_badge_row.dart';
 
-const Color _kGold = Color(0xFFD4AF37);
-const Color _kWineRed = Color(0xFF722F37);
-const Color _kWineRedBright = Color(0xFF9B2535);
+const Color _kGold = Color(0xFF00E5FF);
+const Color _kWineRed = Color(0xFFFF2E93);
+const Color _kWineRedBright = Color(0xFFFF2E93);
 const Color _kGreen = Color(0xFF22C55E);
 const Color _kRed = Color(0xFFFF3355);
-const Color _kSurface = Color(0xFF0B0B0B);
-const Color _kSurfaceHigh = Color(0xFF1C1617);
-const Color _kOnVariant = Color(0xFFAD9585);
+const Color _kSurface = Color(0xFF0B0D14);
+const Color _kSurfaceHigh = Color(0xFF141826);
+const Color _kOnVariant = Color(0xFFA8B0C2);
 
 enum RoomUserTileLayout { grid, list }
 

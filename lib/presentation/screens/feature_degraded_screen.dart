@@ -45,7 +45,7 @@ class FeatureDegradedScreen extends StatelessWidget {
                     gradient: const LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [Color(0x33D4AF37), Color(0x33781E2B)],
+                      colors: [Color(0x3300E5FF), Color(0x33FF2E93)],
                     ),
                     border: Border.all(
                       color: VelvetNoir.primary.withValues(alpha: 0.45),

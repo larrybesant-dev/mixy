@@ -799,7 +799,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen>
           runSpacing: 10,
           children: [
             _colorOption(null, 'Default'),
-            _colorOption('#D4A853', 'Gold'),
+            _colorOption('#00E5FF', 'Electric Cyan'),
             _colorOption('#FF6EB4', 'Pink'),
             _colorOption('#4A90E2', 'Blue'),
             _colorOption('#50E3C2', 'Teal'),

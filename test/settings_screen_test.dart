@@ -71,4 +71,30 @@ void main() {
     expect(tester.getSize(find.text('System')).height, lessThan(24));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('beta testers see Beta Feedback in settings on desktop', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(1228, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          isBetaTesterProvider.overrideWithValue(const AsyncData(true)),
+        ],
+        child: const MaterialApp(home: SettingsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    await tester.scrollUntilVisible(
+      find.text('Beta Feedback'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Beta Feedback'), findsOneWidget);
+  });
 }

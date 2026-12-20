@@ -146,40 +146,45 @@ class _AccountCenterScreenState extends ConsumerState<AccountCenterScreen> {
       return;
     }
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        final confirmController = TextEditingController();
-        return AlertDialog(
-          title: const Text('Delete account?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('This action is permanent. Type DELETE to continue.'),
-              const SizedBox(height: 12),
-              TextField(
-                controller: confirmController,
-                textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(labelText: 'Type DELETE'),
+    final confirmController = TextEditingController();
+    final bool? confirmed;
+    try {
+      confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) {
+          return AlertDialog(
+            title: const Text('Delete account?'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('This action is permanent. Type DELETE to continue.'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: confirmController,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(labelText: 'Type DELETE'),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(
+                  context,
+                ).pop(confirmController.text.trim().toUpperCase() == 'DELETE'),
+                child: const Text('Delete'),
               ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(
-                context,
-              ).pop(confirmController.text.trim().toUpperCase() == 'DELETE'),
-              child: const Text('Delete'),
-            ),
-          ],
-        );
-      },
-    );
+          );
+        },
+      );
+    } finally {
+      confirmController.dispose();
+    }
 
     if (confirmed != true) {
       return;

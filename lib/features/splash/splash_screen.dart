@@ -84,7 +84,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return AppPageScaffold(
-      backgroundColor: const Color(0xFF0B0B0B),
+      backgroundColor: const Color(0xFF0B0D14),
       safeArea: false,
       body: Stack(
         children: [
@@ -134,7 +134,7 @@ class _SplashScreenState extends State<SplashScreen>
                     style: GoogleFonts.raleway(
                       fontSize: 13,
                       fontWeight: FontWeight.w400,
-                      color: const Color(0xFFF7EDE2).withValues(alpha: 0.55),
+                      color: const Color(0xFFF8FAFC).withValues(alpha: 0.55),
                       letterSpacing: 0.5,
                       fontStyle: FontStyle.italic,
                     ),
@@ -176,9 +176,9 @@ class _SplashScreenState extends State<SplashScreen>
                                 shape: BoxShape.circle,
                                 color: Color.lerp(
                                   const Color(
-                                    0xFFD4AF37,
+                                    0xFF00E5FF,
                                   ).withValues(alpha: 0.3),
-                                  const Color(0xFFD4AF37),
+                                  const Color(0xFF00E5FF),
                                   progress,
                                 ),
                               ),
@@ -192,7 +192,7 @@ class _SplashScreenState extends State<SplashScreen>
                       'Connecting energy...',
                       style: GoogleFonts.raleway(
                         fontSize: 11,
-                        color: const Color(0xFFF7EDE2).withValues(alpha: 0.35),
+                        color: const Color(0xFFF8FAFC).withValues(alpha: 0.35),
                         letterSpacing: 1.5,
                       ),
                       textAlign: TextAlign.center,
@@ -220,7 +220,7 @@ class _GlowBackgroundPainter extends CustomPainter {
         center: const Alignment(-0.6, 0.7),
         radius: 0.7,
         colors: [
-          const Color(0xFF781E2B).withValues(alpha: opacity * 0.8),
+          const Color(0xFFFF2E93).withValues(alpha: opacity * 0.8),
           Colors.transparent,
         ],
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
@@ -232,7 +232,7 @@ class _GlowBackgroundPainter extends CustomPainter {
         center: const Alignment(0.7, -0.5),
         radius: 0.5,
         colors: [
-          const Color(0xFFD4AF37).withValues(alpha: opacity * 0.35),
+          const Color(0xFF00E5FF).withValues(alpha: opacity * 0.35),
           Colors.transparent,
         ],
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));

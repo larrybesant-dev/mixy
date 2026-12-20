@@ -1,6 +1,6 @@
 // MIXVY Brand UI Kit
-// Reusable components aligned to the locked brand system:
-//   Jet Black (#0B0B0B) · Gold (#D4AF37) · Wine Red (#781E2B) · Soft Cream (#F7EDE2)
+// Reusable components aligned to the MixVy logo palette:
+//   Electric Cyan · Neon Violet · Vibrant Magenta · Deep Obsidian
 //   Headlines: Playfair Display · Body/UI: Raleway
 
 // ignore_for_file: use_null_aware_elements
@@ -13,7 +13,7 @@ import '../core/theme.dart';
 import '../core/utils/network_image_url.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MixvyGoldButton — primary gold solid button (Sign In, CTA)
+// MixvyGoldButton — primary gradient button (legacy class name)
 // ─────────────────────────────────────────────────────────────────────────────
 
 class MixvyGoldButton extends StatelessWidget {
@@ -43,11 +43,7 @@ class MixvyGoldButton extends StatelessWidget {
             decoration: BoxDecoration(
               gradient: onPressed == null || loading
                   ? null
-                  : const LinearGradient(
-                      colors: [VelvetNoir.primary, VelvetNoir.primaryDim],
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                    ),
+                  : VelvetNoir.primaryGradient,
               color: (onPressed == null || loading)
                   ? VelvetNoir.surfaceHigh
                   : null,
@@ -80,7 +76,7 @@ class MixvyGoldButton extends StatelessWidget {
                         height: 20,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: VelvetNoir.surface,
+                          color: VelvetNoir.ink,
                         ),
                       )
                     : Text(
@@ -88,7 +84,7 @@ class MixvyGoldButton extends StatelessWidget {
                         style: GoogleFonts.raleway(
                           fontWeight: FontWeight.w700,
                           fontSize: 15,
-                          color: VelvetNoir.surface,
+                          color: VelvetNoir.ink,
                           letterSpacing: 1.5,
                         ),
                       ),
@@ -102,7 +98,7 @@ class MixvyGoldButton extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MixvyGoldOutlineButton — gold outline button (Sign Up, secondary CTA)
+// MixvyGoldOutlineButton — cyan outline button (legacy class name)
 // ─────────────────────────────────────────────────────────────────────────────
 
 class MixvyGoldOutlineButton extends StatelessWidget {
@@ -154,7 +150,7 @@ class MixvyGoldOutlineButton extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MixvyLiveBadge — wine red LIVE indicator with pulsing dot
+// MixvyLiveBadge — semantic green LIVE indicator with pulsing dot
 // ─────────────────────────────────────────────────────────────────────────────
 
 class MixvyLiveBadge extends StatefulWidget {
@@ -193,7 +189,7 @@ class _MixvyLiveBadgeState extends State<MixvyLiveBadge>
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            color: VelvetNoir.secondary.withValues(alpha: opacity),
+            color: VelvetNoir.success.withValues(alpha: opacity),
             borderRadius: BorderRadius.circular(6),
             boxShadow: [
               BoxShadow(
@@ -233,7 +229,7 @@ class _MixvyLiveBadgeState extends State<MixvyLiveBadge>
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MixvyVipBadge — gold VIP crown badge for premium users
+// MixvyVipBadge — branded VIP crown badge
 // ─────────────────────────────────────────────────────────────────────────────
 
 class MixvyVipBadge extends StatelessWidget {
@@ -245,7 +241,11 @@ class MixvyVipBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [VelvetNoir.primary, VelvetNoir.primaryDim],
+          colors: [
+            VelvetNoir.primary,
+            VelvetNoir.neonViolet,
+            VelvetNoir.secondary,
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -260,7 +260,7 @@ class MixvyVipBadge extends StatelessWidget {
           const Icon(
             Icons.workspace_premium_rounded,
             size: 11,
-            color: VelvetNoir.surface,
+            color: VelvetNoir.ink,
           ),
           const SizedBox(width: 3),
           Text(
@@ -268,7 +268,7 @@ class MixvyVipBadge extends StatelessWidget {
             style: GoogleFonts.raleway(
               fontSize: 10,
               fontWeight: FontWeight.w800,
-              color: VelvetNoir.surface,
+              color: VelvetNoir.ink,
               letterSpacing: 1.2,
             ),
           ),
@@ -279,7 +279,7 @@ class MixvyVipBadge extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MixvyOnlineIndicator — gold dot for online status
+// MixvyOnlineIndicator — semantic online-status dot
 // ─────────────────────────────────────────────────────────────────────────────
 
 class MixvyOnlineIndicator extends StatelessWidget {
@@ -293,12 +293,12 @@ class MixvyOnlineIndicator extends StatelessWidget {
       width: 10,
       height: 10,
       decoration: BoxDecoration(
-        color: VelvetNoir.primary,
+        color: VelvetNoir.success,
         shape: BoxShape.circle,
         border: Border.all(color: VelvetNoir.surface, width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: VelvetNoir.primary.withAlpha(80),
+            color: VelvetNoir.success.withAlpha(80),
             blurRadius: 6,
             spreadRadius: 1,
           ),
@@ -309,7 +309,7 @@ class MixvyOnlineIndicator extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MixvyGoldAvatar — circular avatar with gold gradient ring
+// MixvyGoldAvatar — circular avatar with branded gradient ring
 // ─────────────────────────────────────────────────────────────────────────────
 
 class MixvyGoldAvatar extends StatelessWidget {
@@ -342,7 +342,7 @@ class MixvyGoldAvatar extends StatelessWidget {
             gradient: isVip
                 ? VelvetNoir.primaryGradient
                 : const LinearGradient(
-                    colors: [Color(0x60D4AF37), Color(0x30D4AF37)],
+                    colors: [Color(0x6000E5FF), Color(0x307B61FF)],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
@@ -440,41 +440,49 @@ class MixvyMonogram extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Widget circle = Container(
+    return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: VelvetNoir.primary, width: size * 0.026),
-        color: VelvetNoir.primary.withAlpha(12),
+        borderRadius: BorderRadius.circular(size * 0.22),
         boxShadow: glow
             ? [
                 BoxShadow(
-                  color: VelvetNoir.primary.withAlpha(70),
+                  color: VelvetNoir.secondary.withAlpha(70),
                   blurRadius: size * 0.7,
                   spreadRadius: size * 0.07,
                 ),
                 BoxShadow(
-                  color: VelvetNoir.secondary.withAlpha(50),
+                  color: const Color(0xFF15D8E5).withAlpha(50),
                   blurRadius: size * 1.2,
                   spreadRadius: size * 0.14,
                 ),
               ]
             : null,
       ),
-      child: Center(
-        child: Text(
-          'M',
-          style: GoogleFonts.playfairDisplay(
-            fontSize: size * 0.65,
-            fontWeight: FontWeight.w700,
-            color: VelvetNoir.primary,
-            height: 1.0,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.22),
+        child: Image.asset(
+          'assets/images/branding/mixvy_logo_mark.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) => Container(
+            color: VelvetNoir.surface,
+            alignment: Alignment.center,
+            child: Text(
+              'M',
+              style: GoogleFonts.playfairDisplay(
+                fontSize: size * 0.65,
+                fontWeight: FontWeight.w700,
+                color: VelvetNoir.primary,
+                height: 1.0,
+              ),
+            ),
           ),
         ),
       ),
     );
-    return circle;
   }
 }
 
@@ -542,7 +550,7 @@ class MixvyAppBarLogo extends StatelessWidget {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(fontSize * 0.22),
             child: Image.asset(
-              'assets/images/branding/mixvy_logo.png',
+              'assets/images/branding/mixvy_logo_mark.png',
               height: fontSize * 1.55,
               width: fontSize * 1.55,
               fit: BoxFit.cover,
@@ -754,7 +762,6 @@ class BrandPillarNavCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    debugPrint('🎨 BrandPillarNavCard.build() - $kicker');
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 150;
@@ -935,24 +942,24 @@ class BrandPillarNavSection extends StatelessWidget {
               children: [
                 BrandPillarNavCard(
                   kicker: 'MIX',
-                  title: 'Find Your Vibe',
-                  subtitle: 'Step into rooms with chemistry',
+                  title: 'Browse Live Rooms',
+                  subtitle: 'Join active audio & video rooms',
                   icon: Icons.graphic_eq_rounded,
                   accentColor: VelvetNoir.primary,
                   onPressed: onMixPressed,
                 ),
                 BrandPillarNavCard(
                   kicker: 'CONNECT',
-                  title: 'Meet Real People',
-                  subtitle: 'Match with your energy fast',
+                  title: '1-on-1 Speed Dating',
+                  subtitle: 'Timed 3-minute video rounds',
                   icon: Icons.favorite_outline_rounded,
                   accentColor: VelvetNoir.secondaryBright,
                   onPressed: onConnectPressed,
                 ),
                 BrandPillarNavCard(
                   kicker: 'INDULGE',
-                  title: 'Go Live',
-                  subtitle: 'Host your own room',
+                  title: 'VIP & Private Lounges',
+                  subtitle: 'Exclusive hosted rooms & gifts',
                   icon: Icons.mic_external_on_rounded,
                   accentColor: VelvetNoir.secondary,
                   onPressed: onIndulgePressed,

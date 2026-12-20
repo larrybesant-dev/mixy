@@ -9,17 +9,18 @@ import 'package:mixvy/shared/widgets/app_page_scaffold.dart';
 import 'package:mixvy/services/analytics_service.dart';
 import 'package:mixvy/widgets/brand_ui_kit.dart';
 
-// ── MIXVY Brand Colors — locked ───────────────────────────────────────────────
-const _surface = Color(0xFF0B0B0B); // Jet Black
-const _surfaceHigh = Color(0xFF1C1617); // elevated surface
-const _surfaceCard = Color(0xFF161012); // card background
-const _primary = Color(0xFFD4AF37); // Gold
-const _primaryDim = Color(0xFF9A7B1A); // deep gold
-const _secondary = Color(0xFF781E2B); // Deep Wine Red
-const _secondaryBright = Color(0xFF9B2535); // wine highlight
-const _onSurface = Color(0xFFF7EDE2); // Soft Cream
-const _onVariant = Color(0xFFAD9585); // muted cream
-const _goldBorder = Color(0x40D4AF37); // semi-transparent gold border
+// ── MIXVY Brand Colors ────────────────────────────────────────────────────────
+const _surface = Color(0xFF0B0D14);
+const _surfaceHigh = Color(0xFF141826);
+const _surfaceCard = Color(0xFF141826);
+const _primary = Color(0xFF00E5FF);
+const _primaryDim = Color(0xFF7B61FF);
+const _secondary = Color(0xFFFF2E93);
+const _secondaryBright = Color(0xFFFF2E93);
+const _success = Color(0xFF22C55E);
+const _onSurface = Color(0xFFF8FAFC);
+const _onVariant = Color(0xFFA8B0C2);
+const _accentBorder = Color(0x4000E5FF);
 // ignore: unused_element
 const _ghostBorder = Color(0x26FFFFFF); // subtle white ghost border
 // ignore: unused_element
@@ -90,7 +91,7 @@ class _MixVyLoginScreenState extends ConsumerState<MixVyLoginScreen>
       SnackBar(
         content: Text(message, style: const TextStyle(color: Colors.white)),
         backgroundColor:
-            isError ? const Color(0xFFFF6E84) : const Color(0xFFC45E7A),
+            isError ? const Color(0xFFFF6E84) : const Color(0xFFFF2E93),
       ),
     );
   }
@@ -200,10 +201,10 @@ class _MixVyLoginScreenState extends ConsumerState<MixVyLoginScreen>
           height: 8,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: _secondary,
+            color: _success,
             boxShadow: [
               BoxShadow(
-                color: _secondary.withAlpha(80),
+                color: _success.withAlpha(80),
                 blurRadius: 6,
                 spreadRadius: 2,
               ),
@@ -216,7 +217,7 @@ class _MixVyLoginScreenState extends ConsumerState<MixVyLoginScreen>
           style: GoogleFonts.raleway(
             fontSize: 10,
             fontWeight: FontWeight.w500,
-            color: _secondary,
+            color: _success,
             letterSpacing: 1.2,
           ),
         ),
@@ -402,7 +403,7 @@ class _MixVyLoginScreenState extends ConsumerState<MixVyLoginScreen>
           decoration: BoxDecoration(
             color: _surfaceCard.withAlpha(200),
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: _goldBorder),
+            border: Border.all(color: _accentBorder),
           ),
           child: Form(
             key: _formKey,
@@ -529,8 +530,8 @@ class _MixVyLoginScreenState extends ConsumerState<MixVyLoginScreen>
 
                 const SizedBox(height: 8),
 
-                // ── SIGN IN — gold solid button ───────────────────
-                _goldSolidButton(
+                // ── SIGN IN — brand gradient button ───────────────
+                _gradientButton(
                   onPressed: isLoading ? null : _login,
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 160),
@@ -605,8 +606,8 @@ class _MixVyLoginScreenState extends ConsumerState<MixVyLoginScreen>
 
                 const SizedBox(height: 12),
 
-                // ── SIGN UP — gold outline button ─────────────────
-                _goldOutlineButton(
+                // ── SIGN UP — cyan outline button ─────────────────
+                _accentOutlineButton(
                   onPressed: isLoading ? null : () => context.go('/register'),
                   label: 'SIGN UP',
                 ),
@@ -692,8 +693,7 @@ class _MixVyLoginScreenState extends ConsumerState<MixVyLoginScreen>
     );
   }
 
-  // ── gold solid button (SIGN IN) ────────────────────────────────────────────
-  Widget _goldSolidButton({
+  Widget _gradientButton({
     required VoidCallback? onPressed,
     required Widget child,
   }) {
@@ -706,7 +706,7 @@ class _MixVyLoginScreenState extends ConsumerState<MixVyLoginScreen>
               gradient: onPressed == null
                   ? null
                   : const LinearGradient(
-                      colors: [_primary, _primaryDim],
+                      colors: [_primary, _primaryDim, _secondary],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -736,8 +736,7 @@ class _MixVyLoginScreenState extends ConsumerState<MixVyLoginScreen>
     );
   }
 
-  // ── gold outline button (SIGN UP) ──────────────────────────────────────────
-  Widget _goldOutlineButton({
+  Widget _accentOutlineButton({
     required VoidCallback? onPressed,
     required String label,
   }) {

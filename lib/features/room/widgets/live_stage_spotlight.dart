@@ -210,8 +210,8 @@ class _GlowPainter extends CustomPainter {
     final paint2 = Paint()
       ..shader = RadialGradient(
         colors: [
-          const Color(0xFF9B2535).withValues(alpha: opacity * 0.4),
-          const Color(0xFF9B2535).withValues(alpha: opacity * 0.15),
+          const Color(0xFFFF2E93).withValues(alpha: opacity * 0.4),
+          const Color(0xFFFF2E93).withValues(alpha: opacity * 0.15),
           Colors.transparent,
         ],
         stops: const [0.2, 0.6, 1.0],
@@ -249,7 +249,7 @@ class _TopBar extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: const Color(0xCC9B2535),
+              color: const Color(0xCCFF2E93),
               borderRadius: BorderRadius.circular(20),
             ),
             child: Row(
@@ -430,7 +430,7 @@ class _SpeakerCard extends StatelessWidget {
               ),
               // SECONDARY GLOW: Wine-red passion accent
               BoxShadow(
-                color: const Color(0xFF9B2535).withValues(
+                color: const Color(0xFFFF2E93).withValues(
                   alpha: (0.15 + pulse * 0.25) * (isHost ? 0.4 : isCohost ? 0.3 : 0.5),
                 ),
                 blurRadius: glowRadius * 0.7,
@@ -488,7 +488,7 @@ class _SpeakerCard extends StatelessWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF9B2535),
+                      color: const Color(0xFFFF2E93),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Row(

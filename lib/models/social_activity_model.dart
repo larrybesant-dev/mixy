@@ -114,13 +114,13 @@ class SocialActivity {
     switch (type) {
       case 'joined_room':
       case 'went_live':
-        return const Color(0xFFC45E7A);
+        return const Color(0xFFFF2E93);
       case 'updated_profile':
-        return const Color(0xFFD4A853);
+        return const Color(0xFF00E5FF);
       case 'followed_user':
         return const Color(0xFF7C5FFF);
       default:
-        return const Color(0xFFB09080);
+        return const Color(0xFFA8B0C2);
     }
   }
 }
