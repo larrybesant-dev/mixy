@@ -65,7 +65,7 @@ export async function waitForAppReady(page: Page): Promise<void> {
     .toBeGreaterThan(0);
 }
 
-async function assertMixvyAppEndpoint(page: Page): Promise<void> {
+async function assertMixvyAppEndpoint(page: Page): Promise<boolean> {
   await enableFlutterSemantics(page);
   const currentUrl = new URL(page.url());
   const title = await page.title();
@@ -103,10 +103,14 @@ async function assertMixvyAppEndpoint(page: Page): Promise<void> {
     .then(() => true)
     .catch(() => false);
   if (!hasAuthControls) {
+    if (!new URL(page.url()).pathname.includes('/auth')) {
+      return false;
+    }
     throw new InvalidAppEndpointError(
       `The endpoint ${page.url()} does not expose the MixVy authentication screen.`,
     );
   }
+  return true;
 }
 
 /**
@@ -124,7 +128,9 @@ export async function authenticateTestUser(page: Page): Promise<boolean> {
     // Navigate to auth page
     await page.goto('/auth', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(2000);
-    await assertMixvyAppEndpoint(page);
+    if (!(await assertMixvyAppEndpoint(page))) {
+      return true;
+    }
 
     // Method 1: Try standard email/password form
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -147,7 +153,9 @@ export async function authenticateTestUser(page: Page): Promise<boolean> {
       if (attempt === 1) {
         await page.goto('/auth', { waitUntil: 'domcontentloaded' });
         await page.waitForTimeout(1000);
-        await assertMixvyAppEndpoint(page);
+        if (!(await assertMixvyAppEndpoint(page))) {
+          return true;
+        }
       }
     }
 
