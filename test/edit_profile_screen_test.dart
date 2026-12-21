@@ -32,6 +32,7 @@ class _DelayedProfileController extends _StubProfileController {
     await loaded.future;
     state = state.copyWith(
       username: 'Loaded Tester',
+      bio: 'Loaded profile bio',
       galleryUrls: [
         'https://storage.example.test/gallery-1.jpg',
         'https://storage.example.test/gallery-2.jpg',
@@ -259,6 +260,12 @@ void main() {
           find.widgetWithText(TextFormField, 'Display name'),
         ).controller?.text,
         'Loaded Tester',
+      );
+      expect(
+        tester.widget<TextFormField>(
+          find.widgetWithText(TextFormField, 'Bio / status'),
+        ).controller?.text,
+        'Loaded profile bio',
       );
     });
 

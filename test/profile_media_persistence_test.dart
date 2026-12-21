@@ -14,8 +14,6 @@ import 'test_helpers.dart';
 
 class _Auth extends Mock implements FirebaseAuth {}
 
-class _User extends Mock implements User {}
-
 class _AuthenticatedController extends AuthController {
   @override
   AuthState build() => const AuthState(uid: 'tester');
@@ -23,7 +21,12 @@ class _AuthenticatedController extends AuthController {
 
 class _HydratingController extends AuthController {
   @override
-  AuthState build() => const AuthState();
+  AuthState build() {
+    Future.microtask(() {
+      state = const AuthState(uid: 'tester');
+    });
+    return const AuthState();
+  }
 }
 
 class _FailOnceService extends ProfileService {
@@ -140,11 +143,7 @@ void main() {
       'bio': 'Persisted bio',
     });
     final auth = _Auth();
-    final user = _User();
     when(() => auth.currentUser).thenReturn(null);
-    when(() => auth.authStateChanges())
-        .thenAnswer((_) => Stream.fromIterable([null, user]));
-    when(() => user.uid).thenReturn('tester');
     final client = MockClient((_) async => http.Response('', 503));
     addTearDown(client.close);
     final service = ProfileService(
@@ -161,12 +160,44 @@ void main() {
 
     await container
         .read(profileControllerProvider.notifier)
-        .loadCurrentProfile();
+        .loadCurrentProfile()
+        .timeout(const Duration(seconds: 1));
 
     final loaded = container.read(profileControllerProvider);
     expect(loaded.error, isNull);
     expect(loaded.userId, 'tester');
     expect(loaded.bio, 'Persisted bio');
+  });
+
+  test('current profile load hydrates bio from the profile endpoint', () async {
+    final firestore = FakeFirebaseFirestore();
+    final auth = _Auth();
+    when(() => auth.currentUser).thenReturn(null);
+    final client = MockClient((_) async => http.Response(
+          '{"success":true,"uid":"tester","username":"Tester","bio":"Endpoint bio"}',
+          200,
+          headers: {'content-type': 'application/json'},
+        ));
+    addTearDown(client.close);
+    final service = ProfileService(
+      firestore: firestore,
+      auth: auth,
+      httpClient: client,
+    );
+    final container = ProviderContainer(overrides: [
+      profileServiceProvider.overrideWithValue(service),
+      authControllerProvider.overrideWith(_AuthenticatedController.new),
+    ]);
+    addTearDown(container.dispose);
+
+    await container
+        .read(profileControllerProvider.notifier)
+        .loadCurrentProfile();
+
+    final loaded = container.read(profileControllerProvider);
+    expect(loaded.error, isNull);
+    expect(loaded.userId, 'tester');
+    expect(loaded.bio, 'Endpoint bio');
   });
 
   test('copyWith preserves an error unless explicitly cleared', () {
