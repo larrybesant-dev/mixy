@@ -48,6 +48,10 @@ Future<void> main() async {
     SemanticsBinding.instance.ensureSemantics();
   }
 
+  var firebaseInitialized = false;
+  Object? firebaseInitializationError;
+  StackTrace? firebaseInitializationStackTrace;
+
   // Initialize Firebase native platform bindings cleanly BEFORE layout initialization
   try {
     await Firebase.initializeApp(
@@ -69,6 +73,8 @@ Future<void> main() async {
       startWebVitalsMonitoring();
       debugPrint('[Firebase] Firestore web transport configured');
     }
+    firebaseInitialized = true;
+    startup.markFirebaseReady(success: true);
 
     // Setup production logging: Route [MIXVY_DEBUG] logs to Firebase Crashlytics
     // only on platforms where the plugin is available.
@@ -109,9 +115,20 @@ Future<void> main() async {
         '(debug build or Crashlytics unsupported platform).',
       );
     }
-  } catch (e) {
+  } catch (e, stackTrace) {
+    firebaseInitializationError = e;
+    firebaseInitializationStackTrace = stackTrace;
+    startup.markFirebaseReady(
+      success: false,
+      error: e,
+      stackTrace: stackTrace,
+    );
     debugPrint('[Firebase] Firebase initialization failed: $e');
-    Logger.error('Firebase initialization failed', error: e);
+    Logger.error(
+      'Firebase initialization failed',
+      error: e,
+      stackTrace: stackTrace,
+    );
   }
 
   // App Check — Phase 1: instrumentation only, NOT enforced anywhere.
@@ -179,6 +196,15 @@ Future<void> main() async {
     }
   }
 
+  startup.markBootstrapResolved(
+    resolution: firebaseInitialized
+        ? BootstrapResolution.ready
+        : BootstrapResolution.degraded,
+    detail: firebaseInitialized ? 'firebase=ready' : 'firebase=failed',
+    error: firebaseInitializationError,
+    stackTrace: firebaseInitializationStackTrace,
+  );
+
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
     LaunchMonitoring.record(
@@ -212,6 +238,10 @@ Future<void> main() async {
     );
     return true;
   };
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    startup.markFirstFrameRendered();
+  });
 
   runApp(
     ProviderScope(
