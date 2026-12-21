@@ -86,8 +86,11 @@ class ProfileController extends Notifier<ProfileState> {
     final userId = _resolveUserId();
     if (userId != null) return userId;
 
-    final restoredUser =
-        await ref.read(firebaseAuthProvider).authStateChanges().first;
+    final restoredUser = await ref
+        .read(firebaseAuthProvider)
+        .authStateChanges()
+        .firstWhere((user) => user != null)
+        .timeout(const Duration(seconds: 10), onTimeout: () => null);
     return _resolveUserId(restoredUser?.uid);
   }
 
