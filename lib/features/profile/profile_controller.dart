@@ -82,6 +82,15 @@ class ProfileController extends Notifier<ProfileState> {
         : normalizedUserId;
   }
 
+  Future<String?> _resolveCurrentUserId() async {
+    final userId = _resolveUserId();
+    if (userId != null) return userId;
+
+    final restoredUser =
+        await ref.read(firebaseAuthProvider).authStateChanges().first;
+    return _resolveUserId(restoredUser?.uid);
+  }
+
   @override
   ProfileState build() {
     // Corrected to use 'firestoreProvider' from your firebase_providers.dart
@@ -199,7 +208,7 @@ class ProfileController extends Notifier<ProfileState> {
   }
 
   Future<void> loadCurrentProfile() async {
-    await fetchProfile(_resolveUserId());
+    await fetchProfile(await _resolveCurrentUserId());
   }
 
   void updateDraft(ProfileState profile) { state = profile; }

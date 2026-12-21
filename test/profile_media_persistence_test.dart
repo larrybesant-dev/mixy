@@ -141,7 +141,8 @@ void main() {
     });
     final auth = _Auth();
     final user = _User();
-    when(() => auth.currentUser).thenReturn(user);
+    when(() => auth.currentUser).thenReturn(null);
+    when(() => auth.authStateChanges()).thenAnswer((_) => Stream.value(user));
     when(() => user.uid).thenReturn('tester');
     final client = MockClient((_) async => http.Response('', 503));
     addTearDown(client.close);
