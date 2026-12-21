@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:mixvy/core/providers/firebase_providers.dart';
 import 'package:mixvy/features/auth/controllers/auth_controller.dart';
 import 'package:mixvy/features/profile/profile_controller.dart';
 import 'package:mixvy/services/profile_service.dart';
@@ -13,9 +14,16 @@ import 'test_helpers.dart';
 
 class _Auth extends Mock implements FirebaseAuth {}
 
+class _User extends Mock implements User {}
+
 class _AuthenticatedController extends AuthController {
   @override
   AuthState build() => const AuthState(uid: 'tester');
+}
+
+class _HydratingController extends AuthController {
+  @override
+  AuthState build() => const AuthState();
 }
 
 class _FailOnceService extends ProfileService {
@@ -122,6 +130,41 @@ void main() {
     ));
     expect(container.read(profileControllerProvider).error, isNull);
     expect(container.read(profileControllerProvider).isLoading, isFalse);
+  });
+
+  test('current profile load falls back to the hydrated Firebase user', () async {
+    final firestore = FakeFirebaseFirestore();
+    await firestore.collection('users').doc('tester').set({
+      'uid': 'tester',
+      'username': 'Tester',
+      'bio': 'Persisted bio',
+    });
+    final auth = _Auth();
+    final user = _User();
+    when(() => auth.currentUser).thenReturn(user);
+    when(() => user.uid).thenReturn('tester');
+    final client = MockClient((_) async => http.Response('', 503));
+    addTearDown(client.close);
+    final service = ProfileService(
+      firestore: firestore,
+      auth: auth,
+      httpClient: client,
+    );
+    final container = ProviderContainer(overrides: [
+      profileServiceProvider.overrideWithValue(service),
+      authControllerProvider.overrideWith(_HydratingController.new),
+      firebaseAuthProvider.overrideWithValue(auth),
+    ]);
+    addTearDown(container.dispose);
+
+    await container
+        .read(profileControllerProvider.notifier)
+        .loadCurrentProfile();
+
+    final loaded = container.read(profileControllerProvider);
+    expect(loaded.error, isNull);
+    expect(loaded.userId, 'tester');
+    expect(loaded.bio, 'Persisted bio');
   });
 
   test('copyWith preserves an error unless explicitly cleared', () {
