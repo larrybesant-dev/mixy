@@ -17,15 +17,19 @@ function toErrorText(error) {
 }
 
 async function readAppReadyContract(page) {
-  return page.evaluate((key) => {
-    const raw = window.sessionStorage.getItem(key);
-    if (!raw) return null;
-    try {
-      return JSON.parse(raw);
-    } catch (_) {
-      return { malformed: true, rawSnippet: raw.slice(0, 1000) };
-    }
-  }, APP_READY_CONTRACT_KEY);
+  try {
+    return await page.evaluate((key) => {
+      const raw = window.sessionStorage.getItem(key);
+      if (!raw) return null;
+      try {
+        return JSON.parse(raw);
+      } catch (_) {
+        return { malformed: true, rawSnippet: raw.slice(0, 1000) };
+      }
+    }, APP_READY_CONTRACT_KEY);
+  } catch (_) {
+    return null;
+  }
 }
 
 async function waitForUiFallbackOrSurface(page, timeoutMs) {
@@ -90,15 +94,17 @@ async function runSlow3gScenario(browser) {
 
 async function runOfflineScenario(browser) {
   const context = await browser.newContext();
-  await context.setOffline(true);
   const page = await context.newPage();
 
-  try {
-    await page.goto(APP_URL, { waitUntil: 'domcontentloaded', timeout: 15000 });
-  } catch (_) {
-    // Navigation can fail while offline; fallback UI state is still the target.
-  }
+  await page.route('**/*', async (route) => {
+    if (route.request().isNavigationRequest()) {
+      await route.continue();
+      return;
+    }
+    await route.abort('internetdisconnected');
+  });
 
+  await page.goto(APP_URL, { waitUntil: 'domcontentloaded', timeout: 15000 });
   const state = await waitForUiFallbackOrSurface(page, 20000);
   await context.close();
   return state;

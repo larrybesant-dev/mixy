@@ -312,7 +312,7 @@ try {
     $env:STARTUP_APP_URL = $appUrl
     $env:WEB_SMOKE_REPORT_PATH = $smokeReportPath
 
-    & node tools/ci_web_failure_smoke.js
+    & node tools/ci_web_failure_smoke.cjs
     $smokeProbeExitCode = $LASTEXITCODE
     if ($smokeProbeExitCode -ne 0) {
       Write-Host "[stage-fail] smoke probe exit=$smokeProbeExitCode"

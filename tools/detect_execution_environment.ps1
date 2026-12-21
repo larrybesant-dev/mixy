@@ -6,6 +6,10 @@ param(
 $ErrorActionPreference = 'Stop'
 
 function Test-IsAdmin {
+  if ((Get-OsClass) -ne 'windows') {
+    return $false
+  }
+
   $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
   $principal = [Security.Principal.WindowsPrincipal]::new($identity)
   return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
