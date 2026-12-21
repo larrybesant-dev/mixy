@@ -174,10 +174,11 @@ jobs:
           export GOOGLE_APPLICATION_CREDENTIALS=$(mktemp)
           echo "$SA_JSON" > $GOOGLE_APPLICATION_CREDENTIALS
           
-          # Deploy Hosting alongside Firestore rules and indexes
-          # so production Firestore access stays in sync with the web client
+          # Deploy Hosting alongside Firestore indexes.
+          # Firestore and Storage rules are managed separately until the
+          # Actions service account receives the required IAM permissions.
           # (.firebaserc -> target "default" maps to site "mixvy-v2").
-          firebase deploy --only hosting:default,firestore:rules,firestore:indexes --project mixvy-v2
+          firebase deploy --only hosting:default,firestore:indexes --project mixvy-v2
           
           rm -f $GOOGLE_APPLICATION_CREDENTIALS
         env:
