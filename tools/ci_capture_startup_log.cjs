@@ -99,8 +99,8 @@ async function main() {
           if (!parsed || parsed.ready !== true || !parsed.checkpoints) return false;
           return requiredCheckpoints.every((cp) => typeof parsed.checkpoints[cp] === 'string');
         },
-        { timeout: APP_READY_TIMEOUT_MS },
         { key: APP_READY_CONTRACT_KEY, requiredCheckpoints: REQUIRED },
+        { timeout: APP_READY_TIMEOUT_MS },
       );
     } catch (error) {
       failureReason = 'app_contract_failure';
