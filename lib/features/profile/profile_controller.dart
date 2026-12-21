@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mixvy/models/profile_privacy_model.dart';
 import 'package:mixvy/models/room_policy_model.dart';
@@ -71,6 +73,8 @@ final profileControllerProvider = NotifierProvider<ProfileController, ProfileSta
 
 class ProfileController extends Notifier<ProfileState> {
   late final ProfileService _profileService;
+  Completer<String?>? _restoredUserId;
+  bool _disposed = false;
 
   String? _resolveUserId([String? preferredUserId]) {
     final userId = preferredUserId ??
@@ -86,18 +90,54 @@ class ProfileController extends Notifier<ProfileState> {
     final userId = _resolveUserId();
     if (userId != null) return userId;
 
-    final restoredUser = await ref
-        .read(firebaseAuthProvider)
-        .authStateChanges()
-        .firstWhere((user) => user != null)
-        .timeout(const Duration(seconds: 10), onTimeout: () => null);
-    return _resolveUserId(restoredUser?.uid);
+    final restoredUserId = _restoredUserId ??= Completer<String?>();
+    final lateUserId = _resolveUserId();
+    if (lateUserId != null) {
+      return lateUserId;
+    }
+
+    try {
+      final resolvedUserId = await restoredUserId.future.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () => null,
+      );
+      if (_disposed) return null;
+      final userId = _resolveUserId(resolvedUserId);
+      if (userId != null && !restoredUserId.isCompleted) {
+        restoredUserId.complete(userId);
+      }
+      return userId;
+    } finally {
+      if (restoredUserId.isCompleted &&
+          identical(_restoredUserId, restoredUserId)) {
+        _restoredUserId = null;
+      }
+    }
   }
 
   @override
   ProfileState build() {
     // Corrected to use 'firestoreProvider' from your firebase_providers.dart
+    _disposed = false;
     _profileService = ref.read(profileServiceProvider);
+    ref.onDispose(() {
+      _disposed = true;
+      final waiter = _restoredUserId;
+      if (waiter != null && !waiter.isCompleted) {
+        waiter.complete(null);
+      }
+      _restoredUserId = null;
+    });
+    ref.listen<AuthState>(authControllerProvider, (_, next) {
+      final restoredUserId = next.uid?.trim();
+      final waiter = _restoredUserId;
+      if (restoredUserId != null &&
+          restoredUserId.isNotEmpty &&
+          waiter != null &&
+          !waiter.isCompleted) {
+        waiter.complete(restoredUserId);
+      }
+    });
     return const ProfileState();
   }
 
@@ -211,7 +251,9 @@ class ProfileController extends Notifier<ProfileState> {
   }
 
   Future<void> loadCurrentProfile() async {
-    await fetchProfile(await _resolveCurrentUserId());
+    final userId = await _resolveCurrentUserId();
+    if (_disposed) return;
+    await fetchProfile(userId);
   }
 
   void updateDraft(ProfileState profile) { state = profile; }
