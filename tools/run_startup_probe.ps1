@@ -90,7 +90,7 @@ try {
   if ($Mode -eq 'startup') {
     Invoke-NodeScript -ScriptPath 'tools/ci_capture_startup_log.cjs'
   } else {
-    Invoke-NodeScript -ScriptPath 'tools/ci_web_failure_smoke.js'
+    Invoke-NodeScript -ScriptPath 'tools/ci_web_failure_smoke.cjs'
   }
 
   Write-Info "Probe mode '$Mode' completed successfully."
