@@ -328,6 +328,7 @@ const RATE_LIMITS = {
   generateAgoraToken: {windowMs: 60 * 1000, maxRequests: 30},
   generateTurnCredentials: {windowMs: 60 * 1000, maxRequests: 30},
   requestRefund: {windowMs: 60 * 1000, maxRequests: 12},
+  requestCashOut: {windowMs: 60 * 1000, maxRequests: 6},
   grabMic: {windowMs: 60 * 1000, maxRequests: 20},
   inviteToMic: {windowMs: 60 * 1000, maxRequests: 30},
   exchangeWindowsGoogleOAuthCode: {windowMs: 60 * 1000, maxRequests: 10},
@@ -691,49 +692,94 @@ async function createCheckoutSessionCallableHandler(request, deps = {}) {
   return {url: session.url};
 }
 
-async function ensureUserExists(uid, firestore = db, defaultBalance = 100) {
-  const userRef = firestore.collection("users").doc(uid);
-  const userSnap = await userRef.get();
-  if (!userSnap.exists) {
-    await userRef.set({
-      uid,
-      username: null,
-      displayName: null,
-      photoUrl: null,
-      balance: defaultBalance,
-      isComplete: false,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    }, {merge: true});
-  }
-  await firestore.collection("wallets").doc(uid).set({
-    userId: uid,
-    coinBalance: defaultBalance,
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-  }, {merge: true});
-  return userRef;
-}
-
 function getCoinBalance(data) {
   return Number((data && (data.balance ?? data.coinBalance)) || 0);
 }
 
-function syncWalletCoinBalance(txn, firestore, uid, coinBalance) {
-  const walletRef = firestore.collection("wallets").doc(uid);
-  txn.set(walletRef, {
-    userId: uid,
-    coinBalance,
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-  }, {merge: true});
+function getCanonicalCoinBalance(walletSnapshot, userSnapshot) {
+  const walletBalance = Number(walletSnapshot.data()?.coinBalance);
+  if (walletSnapshot.exists && Number.isFinite(walletBalance)) {
+    return walletBalance;
+  }
+  return getCoinBalance(userSnapshot.data());
 }
 
-function writeWalletLedgerEntry(txn, firestore, payload) {
-  const entryRef = firestore.collection("wallet_ledger").doc();
-  txn.set(entryRef, {
-    id: entryRef.id,
-    ...payload,
+async function readWalletAccounts(txn, firestore, userIds) {
+  const accounts = userIds.map((userId) => ({
+    userId,
+    userRef: firestore.collection("users").doc(userId),
+    walletRef: firestore.collection("wallets").doc(userId),
+  }));
+  const snapshots = await Promise.all(accounts.flatMap((account) => [
+    txn.get(account.userRef),
+    txn.get(account.walletRef),
+  ]));
+
+  return new Map(accounts.map((account, index) => {
+    const userSnapshot = snapshots[index * 2];
+    const walletSnapshot = snapshots[(index * 2) + 1];
+    if (!userSnapshot.exists) {
+      throw new HttpsError(
+          "not-found",
+          `User profile not found for ${account.userId}.`,
+      );
+    }
+    return [
+      account.userId,
+      {
+        ...account,
+        userSnapshot,
+        walletSnapshot,
+        coinBalance: getCanonicalCoinBalance(walletSnapshot, userSnapshot),
+      },
+    ];
+  }));
+}
+
+function applyWalletMutation(txn, firestore, {
+  account,
+  amount,
+  type,
+  operationId,
+  metadata = {},
+}) {
+  const nextBalance = account.coinBalance + amount;
+  if (!Number.isFinite(nextBalance) || nextBalance < 0) {
+    throw new HttpsError("failed-precondition", "Insufficient coin balance.");
+  }
+
+  txn.set(account.walletRef, {
+    userId: account.userId,
+    coinBalance: nextBalance,
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  }, {merge: true});
+  txn.set(account.userRef, {
+    balance: nextBalance,
+    coinBalance: nextBalance,
+  }, {merge: true});
+
+  const ledgerRef = firestore.collection("wallet_ledger").doc(
+    buildIdempotentTransactionDocId(
+        "ledger",
+        account.userId,
+        `${operationId}_${type}`,
+    ),
+  );
+  txn.set(ledgerRef, {
+    id: ledgerRef.id,
+    userId: account.userId,
+    type,
+    amount,
+    currency: "coin",
+    status: "completed",
+    operationId,
+    balanceBefore: account.coinBalance,
+    balanceAfter: nextBalance,
+    metadata,
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   });
-  return entryRef;
+  account.coinBalance = nextBalance;
+  return nextBalance;
 }
 
 function requireAuth(request) {
@@ -1026,22 +1072,25 @@ async function handleCheckoutSessionCompleted(session, deps = {}) {
       return {creditedCoins: 0, premiumApplied: false, deduplicated: true};
     }
 
-    const userRef = firestore.collection("users").doc(userId);
-    const userSnap = await txn.get(userRef);
-    const currentBalance = getCoinBalance(userSnap.data());
     let creditedCoins = 0;
     let premiumApplied = false;
 
     if (productType === "coin_package" && coins > 0 && paymentSettled) {
-      const nextBalance = currentBalance + coins;
+      const accounts = await readWalletAccounts(txn, firestore, [userId]);
       creditedCoins = coins;
-      txn.set(userRef, {
-        uid: userId,
-        balance: nextBalance,
-        coinBalance: nextBalance,
-      }, {merge: true});
-      syncWalletCoinBalance(txn, firestore, userId, nextBalance);
+      applyWalletMutation(txn, firestore, {
+        account: accounts.get(userId),
+        amount: coins,
+        type: "stripe_coin_purchase",
+        operationId: `stripe_checkout_${session.id}`,
+        metadata: {sessionId: session.id, paymentIntentId},
+      });
     } else if (productType === "premium_access" && paymentSettled) {
+      const userRef = firestore.collection("users").doc(userId);
+      const userSnap = await txn.get(userRef);
+      if (!userSnap.exists) {
+        throw new HttpsError("not-found", "User profile not found.");
+      }
       premiumApplied = true;
       txn.set(userRef, {
         entitlement: "vip",
@@ -1128,9 +1177,6 @@ async function sendCoinTransferHandler(request, deps = {}) {
     throw new HttpsError("invalid-argument", "Cannot send a payment to yourself.");
   }
 
-  await ensureUserExists(senderId, firestore);
-  await ensureUserExists(receiverId, firestore);
-
   const transactionRef = idempotencyKey
     ? firestore.collection("transactions").doc(
       buildIdempotentTransactionDocId("balance", senderId, idempotencyKey),
@@ -1138,35 +1184,40 @@ async function sendCoinTransferHandler(request, deps = {}) {
     : firestore.collection("transactions").doc();
 
   const transactionId = await firestore.runTransaction(async (txn) => {
-    const senderRef = firestore.collection("users").doc(senderId);
-    const receiverRef = firestore.collection("users").doc(receiverId);
-
     const existingTransaction = await txn.get(transactionRef);
     if (existingTransaction.exists) {
       return transactionRef.id;
     }
 
-    const [senderSnap, receiverSnap] = await Promise.all([
-      txn.get(senderRef),
-      txn.get(receiverRef),
-    ]);
+    const accounts = await readWalletAccounts(
+        txn,
+        firestore,
+        [senderId, receiverId],
+    );
+    const senderAccount = accounts.get(senderId);
+    const receiverAccount = accounts.get(receiverId);
+    const isAdminSender = senderAccount.userSnapshot.data()?.admin === true;
 
-    const isAdminSender = senderSnap.data()?.admin === true;
-    const senderBalance = getCoinBalance(senderSnap.data());
-    const receiverBalance = getCoinBalance(receiverSnap.data());
-
-    if (!isAdminSender && senderBalance < amount) {
+    if (!isAdminSender && senderAccount.coinBalance < amount) {
       throw new HttpsError("failed-precondition", "Insufficient balance.");
     }
 
     if (!isAdminSender) {
-      const nextSenderBalance = senderBalance - amount;
-      txn.update(senderRef, {balance: nextSenderBalance, coinBalance: nextSenderBalance});
-      syncWalletCoinBalance(txn, firestore, senderId, nextSenderBalance);
+      applyWalletMutation(txn, firestore, {
+        account: senderAccount,
+        amount: -amount,
+        type: "coin_transfer_sent",
+        operationId: transactionRef.id,
+        metadata: {receiverId},
+      });
     }
-    const nextReceiverBalance = receiverBalance + amount;
-    txn.update(receiverRef, {balance: nextReceiverBalance, coinBalance: nextReceiverBalance});
-    syncWalletCoinBalance(txn, firestore, receiverId, nextReceiverBalance);
+    applyWalletMutation(txn, firestore, {
+      account: receiverAccount,
+      amount,
+      type: "coin_transfer_received",
+      operationId: transactionRef.id,
+      metadata: {senderId},
+    });
     txn.set(transactionRef, {
       id: transactionRef.id,
       senderId,
@@ -1281,19 +1332,6 @@ async function redeemReferralCodeHandler(request, deps = {}) {
   const firestore = deps.firestore || db;
   const code = parseIdField(request.data && request.data.code, "code").toUpperCase();
 
-  const codeRef = firestore.collection("referral_codes").doc(code);
-  const codeSnapshot = await codeRef.get();
-  if (!codeSnapshot.exists) {
-    return {redeemed: false, reason: "not-found"};
-  }
-
-  const codeData = codeSnapshot.data() || {};
-  const ownerUserId = typeof codeData.ownerUserId === "string" ? codeData.ownerUserId.trim() : "";
-  const isActive = codeData.isActive !== false;
-  if (!isActive || !ownerUserId || ownerUserId === userId) {
-    return {redeemed: false, reason: "invalid"};
-  }
-
   const existing = await firestore
     .collection("referrals")
     .where("referredUserId", "==", userId)
@@ -1303,19 +1341,43 @@ async function redeemReferralCodeHandler(request, deps = {}) {
     return {redeemed: false, reason: "already-redeemed"};
   }
 
-  const referralRef = firestore.collection("referrals").doc();
-  await referralRef.set({
-    id: referralRef.id,
-    referrerUserId: ownerUserId,
-    referredUserId: userId,
-    referralCode: code,
-    subscriptionStatus: "pending",
-    rewardStatus: "pending",
-    createdAt: new Date().toISOString(),
-    participantIds: [ownerUserId, userId],
-  });
+  const codeRef = firestore.collection("referral_codes").doc(code);
+  const referralRef = firestore.collection("referrals").doc(userId);
+  return firestore.runTransaction(async (txn) => {
+    const [codeSnapshot, referralSnapshot] = await Promise.all([
+      txn.get(codeRef),
+      txn.get(referralRef),
+    ]);
+    if (!codeSnapshot.exists) {
+      return {redeemed: false, reason: "not-found"};
+    }
+    if (referralSnapshot.exists) {
+      return {redeemed: false, reason: "already-redeemed"};
+    }
 
-  return {redeemed: true, referralId: referralRef.id};
+    const codeData = codeSnapshot.data() || {};
+    const ownerUserId =
+      typeof codeData.ownerUserId === "string" ?
+        codeData.ownerUserId.trim() :
+        "";
+    const isActive = codeData.isActive !== false;
+    if (!isActive || !ownerUserId || ownerUserId === userId) {
+      return {redeemed: false, reason: "invalid"};
+    }
+
+    txn.set(referralRef, {
+      id: referralRef.id,
+      referrerUserId: ownerUserId,
+      referredUserId: userId,
+      referralCode: code,
+      subscriptionStatus: "pending",
+      rewardStatus: "pending",
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      participantIds: [ownerUserId, userId],
+    });
+
+    return {redeemed: true, referralId: referralRef.id};
+  });
 }
 
 exports.redeemReferralCode = onCall(COST_SENSITIVE_OPTIONS, async (request) =>
@@ -1562,6 +1624,12 @@ async function sendRoomGiftHandler(request, deps = {}) {
   );
   const giftId = parseIdField(request.data && request.data.giftId, "giftId");
   const coinCost = parsePositiveAmount(request.data && request.data.coinCost);
+  const idempotencyKey = parseOptionalIdempotencyKey(
+    request.data && request.data.idempotencyKey,
+  );
+  if (!idempotencyKey) {
+    throw new HttpsError("invalid-argument", "idempotencyKey is required.");
+  }
   const senderName =
     typeof (request.data && request.data.senderName) === "string"
       ? request.data.senderName.trim().slice(0, 64)
@@ -1584,8 +1652,6 @@ async function sendRoomGiftHandler(request, deps = {}) {
   const platformFeeAmount = Math.max(0, coinCost - receiverAmount);
 
   const giftEventId = await firestore.runTransaction(async (txn) => {
-    const senderRef = firestore.collection("users").doc(senderId);
-    const receiverRef = firestore.collection("users").doc(receiverId);
     const roomRef = firestore.collection("rooms").doc(roomId);
     const senderParticipantRef = roomRef
       .collection("participants")
@@ -1599,12 +1665,20 @@ async function sendRoomGiftHandler(request, deps = {}) {
       .collection("rooms")
       .doc(roomId)
       .collection("gift_events")
-      .doc();
+      .doc(buildIdempotentTransactionDocId(
+          "room_gift",
+          senderId,
+          idempotencyKey,
+      ));
 
-    const [senderSnap, receiverSnap, roomSnap, senderParticipantSnap, allowanceSnap] =
+    const existingGiftEvent = await txn.get(giftEventRef);
+    if (existingGiftEvent.exists) {
+      return {giftEventId: giftEventRef.id, deduplicated: true};
+    }
+
+    const [accounts, roomSnap, senderParticipantSnap, allowanceSnap] =
       await Promise.all([
-        txn.get(senderRef),
-        txn.get(receiverRef),
+        readWalletAccounts(txn, firestore, [senderId, receiverId]),
         txn.get(roomRef),
         txn.get(senderParticipantRef),
         txn.get(allowanceRef),
@@ -1634,11 +1708,16 @@ async function sendRoomGiftHandler(request, deps = {}) {
     
     let remainingFreeGifts = DAILY_FREE_LIMIT;
     if (lastResetDate.getTime() === today.getTime()) {
-      remainingFreeGifts = Math.max(0, allowanceData.remainingToday || DAILY_FREE_LIMIT);
+      remainingFreeGifts = Math.max(
+          0,
+          allowanceData.remainingToday ?? DAILY_FREE_LIMIT,
+      );
     }
 
-    const senderBalance = getCoinBalance(senderSnap.data());
-    const isAdminSender = senderSnap.data()?.admin === true;
+    const senderAccount = accounts.get(senderId);
+    const receiverAccount = accounts.get(receiverId);
+    const senderBalance = senderAccount.coinBalance;
+    const isAdminSender = senderAccount.userSnapshot.data()?.admin === true;
     
     // Check if user can send gift (has allowance or has coins)
     const hasFreeGifts = remainingFreeGifts > 0;
@@ -1652,20 +1731,13 @@ async function sendRoomGiftHandler(request, deps = {}) {
       );
     }
 
-    const receiverBalance = getCoinBalance(receiverSnap.data());
-
     if (!isAdminSender && !hasFreeGifts && hasCoins) {
-      // Use coins instead of free gift
-      const nextSenderBalance = senderBalance - coinCost;
-      txn.update(senderRef, {balance: nextSenderBalance, coinBalance: nextSenderBalance});
-      syncWalletCoinBalance(txn, firestore, senderId, nextSenderBalance);
-      writeWalletLedgerEntry(txn, firestore, {
-        userId: senderId,
-        type: "gift_sent",
+      applyWalletMutation(txn, firestore, {
+        account: senderAccount,
         amount: -coinCost,
-        currency: "coin",
-        status: "completed",
-        metadata: {roomId, giftId, receiverId},
+        type: "gift_sent",
+        operationId: giftEventRef.id,
+        metadata: {roomId, giftId, receiverId, platformFeeAmount},
       });
     } else if (hasFreeGifts) {
       // Decrement free gift allowance
@@ -1675,27 +1747,13 @@ async function sendRoomGiftHandler(request, deps = {}) {
       }, {merge: true});
     }
 
-    const nextReceiverBalance = receiverBalance + receiverAmount;
-    txn.update(receiverRef, {balance: nextReceiverBalance, coinBalance: nextReceiverBalance});
-    syncWalletCoinBalance(txn, firestore, receiverId, nextReceiverBalance);
-    writeWalletLedgerEntry(txn, firestore, {
-      userId: receiverId,
-      type: "gift_received",
+    applyWalletMutation(txn, firestore, {
+      account: receiverAccount,
       amount: receiverAmount,
-      currency: "coin",
-      status: "completed",
-      metadata: {roomId, giftId, senderId},
+      type: hasFreeGifts ? "free_gift_reward" : "gift_received",
+      operationId: giftEventRef.id,
+      metadata: {roomId, giftId, senderId, platformFeeAmount},
     });
-    if (platformFeeAmount > 0) {
-      writeWalletLedgerEntry(txn, firestore, {
-        userId: senderId,
-        type: "gift_platform_fee",
-        amount: -platformFeeAmount,
-        currency: "coin",
-        status: "completed",
-        metadata: {roomId, giftId, receiverId},
-      });
-    }
     txn.set(giftEventRef, {
       id: giftEventRef.id,
       senderId,
@@ -1707,14 +1765,15 @@ async function sendRoomGiftHandler(request, deps = {}) {
       coinCost,
       receiverAmount,
       platformFeeAmount,
+      idempotencyKey,
       sentAt: admin.firestore.FieldValue.serverTimestamp(),
       emoji: request.data?.emoji || "🎁",
     });
 
-    return giftEventRef.id;
+    return {giftEventId: giftEventRef.id, deduplicated: false};
   });
 
-  return {giftEventId};
+  return giftEventId;
 }
 
 exports.sendRoomGift = onCall(COST_SENSITIVE_OPTIONS, async (request) =>
@@ -1732,6 +1791,12 @@ async function sendDirectGiftHandler(request, deps = {}) {
   );
   const giftId = parseIdField(request.data && request.data.giftId, "giftId");
   const coinCost = parsePositiveAmount(request.data && request.data.coinCost);
+  const idempotencyKey = parseOptionalIdempotencyKey(
+    request.data && request.data.idempotencyKey,
+  );
+  if (!idempotencyKey) {
+    throw new HttpsError("invalid-argument", "idempotencyKey is required.");
+  }
   const senderName =
     typeof (request.data && request.data.senderName) === "string"
       ? request.data.senderName.trim().slice(0, 64)
@@ -1750,61 +1815,49 @@ async function sendDirectGiftHandler(request, deps = {}) {
   const platformFeeAmount = Math.max(0, coinCost - receiverAmount);
 
   const giftEventId = await firestore.runTransaction(async (txn) => {
-    const senderRef = firestore.collection("users").doc(senderId);
-    const receiverRef = firestore.collection("users").doc(receiverId);
-    const giftEventRef = firestore.collection("gift_events").doc();
+    const giftEventRef = firestore.collection("gift_events").doc(
+        buildIdempotentTransactionDocId(
+            "direct_gift",
+            senderId,
+            idempotencyKey,
+        ),
+    );
 
-    const [senderSnap, receiverSnap] = await Promise.all([
-      txn.get(senderRef),
-      txn.get(receiverRef),
-    ]);
-
-    if (!receiverSnap.exists) {
-      throw new HttpsError("not-found", "Recipient user not found.");
+    const existingGiftEvent = await txn.get(giftEventRef);
+    if (existingGiftEvent.exists) {
+      return {giftEventId: giftEventRef.id, deduplicated: true};
     }
 
-    const senderBalance = getCoinBalance(senderSnap.data());
-    const isAdminSender = senderSnap.data()?.admin === true;
+    const accounts = await readWalletAccounts(
+        txn,
+        firestore,
+        [senderId, receiverId],
+    );
+    const senderAccount = accounts.get(senderId);
+    const receiverAccount = accounts.get(receiverId);
+
+    const senderBalance = senderAccount.coinBalance;
+    const isAdminSender = senderAccount.userSnapshot.data()?.admin === true;
     if (!isAdminSender && senderBalance < coinCost) {
       throw new HttpsError("failed-precondition", "Insufficient coin balance.");
     }
 
-    const receiverBalance = getCoinBalance(receiverSnap.data());
-
     if (!isAdminSender) {
-      const nextSenderBalance = senderBalance - coinCost;
-      txn.update(senderRef, {balance: nextSenderBalance, coinBalance: nextSenderBalance});
-      syncWalletCoinBalance(txn, firestore, senderId, nextSenderBalance);
-      writeWalletLedgerEntry(txn, firestore, {
-        userId: senderId,
-        type: "direct_gift_sent",
+      applyWalletMutation(txn, firestore, {
+        account: senderAccount,
         amount: -coinCost,
-        currency: "coin",
-        status: "completed",
-        metadata: {giftId, receiverId},
+        type: "direct_gift_sent",
+        operationId: giftEventRef.id,
+        metadata: {giftId, receiverId, platformFeeAmount},
       });
     }
-    const nextReceiverBalance = receiverBalance + receiverAmount;
-    txn.update(receiverRef, {balance: nextReceiverBalance, coinBalance: nextReceiverBalance});
-    syncWalletCoinBalance(txn, firestore, receiverId, nextReceiverBalance);
-    writeWalletLedgerEntry(txn, firestore, {
-      userId: receiverId,
-      type: "direct_gift_received",
+    applyWalletMutation(txn, firestore, {
+      account: receiverAccount,
       amount: receiverAmount,
-      currency: "coin",
-      status: "completed",
-      metadata: {giftId, senderId},
+      type: "direct_gift_received",
+      operationId: giftEventRef.id,
+      metadata: {giftId, senderId, platformFeeAmount},
     });
-    if (platformFeeAmount > 0) {
-      writeWalletLedgerEntry(txn, firestore, {
-        userId: senderId,
-        type: "direct_gift_platform_fee",
-        amount: -platformFeeAmount,
-        currency: "coin",
-        status: "completed",
-        metadata: {giftId, receiverId},
-      });
-    }
     txn.set(giftEventRef, {
       id: giftEventRef.id,
       senderId,
@@ -1814,13 +1867,14 @@ async function sendDirectGiftHandler(request, deps = {}) {
       coinCost,
       receiverAmount,
       platformFeeAmount,
+      idempotencyKey,
       sentAt: admin.firestore.FieldValue.serverTimestamp(),
     });
 
-    return giftEventRef.id;
+    return {giftEventId: giftEventRef.id, deduplicated: false};
   });
 
-  return {giftEventId};
+  return giftEventId;
 }
 
 exports.sendDirectGift = onCall(COST_SENSITIVE_OPTIONS, async (request) =>
@@ -3215,6 +3269,67 @@ exports.generateTurnCredentials = onCall({
   secrets: [METERED_API_KEY],
 }, async (request) => generateTurnCredentialsHandler(request));
 
+async function requestCashOutHandler(request, deps = {}) {
+  const userId = requireAuth(request);
+  await enforceRateLimit("requestCashOut", userId);
+  const amount = parsePositiveAmount(request.data && request.data.amount);
+  if (amount < 25) {
+    throw new HttpsError(
+        "invalid-argument",
+        "Cash-out requests must be at least 25.",
+    );
+  }
+
+  const firestore = deps.firestore || db;
+  const walletRef = firestore.collection("wallets").doc(userId);
+  const requestRef = firestore.collection("cash_out_requests").doc();
+  const userRequestsQuery = firestore
+      .collection("cash_out_requests")
+      .where("userId", "==", userId);
+
+  return firestore.runTransaction(async (txn) => {
+    const [walletSnapshot, requestsSnapshot] = await Promise.all([
+      txn.get(walletRef),
+      txn.get(userRequestsQuery),
+    ]);
+    if (!walletSnapshot.exists) {
+      throw new HttpsError("not-found", "Wallet not found.");
+    }
+
+    const cashBalance = Number(walletSnapshot.data()?.cashBalance);
+    if (!Number.isFinite(cashBalance) || cashBalance < 0) {
+      throw new HttpsError(
+          "failed-precondition",
+          "Wallet cash balance is invalid.",
+      );
+    }
+    const reservedBalance = requestsSnapshot.docs.reduce((total, document) => {
+      const data = document.data() || {};
+      if (data.status !== "pending" && data.status !== "processing") {
+        return total;
+      }
+      const reservedAmount = Number(data.amount);
+      return Number.isFinite(reservedAmount) && reservedAmount > 0 ?
+        total + reservedAmount :
+        total;
+    }, 0);
+    if (amount > cashBalance - reservedBalance) {
+      throw new HttpsError(
+          "failed-precondition",
+          "Requested amount exceeds available cash balance.",
+      );
+    }
+
+    txn.set(requestRef, {
+      userId,
+      amount,
+      status: "pending",
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    return {requestId: requestRef.id, status: "pending"};
+  });
+}
+
 async function requestRefundHandler(request, deps = {}) {
   const requesterId = requireAuth(request);
   enforceRateLimit("requestRefund", requesterId);
@@ -3288,6 +3403,9 @@ async function requestRefundHandler(request, deps = {}) {
 
 exports.requestRefund = onCall(COST_SENSITIVE_OPTIONS, async (request) =>
   requestRefundHandler(request));
+
+exports.requestCashOut = onCall(COST_SENSITIVE_OPTIONS, async (request) =>
+  requestCashOutHandler(request));
 
 async function cleanupDeletedUserData(uid, deps = {}) {
   const firestore = deps.firestore || db;
@@ -4376,13 +4494,12 @@ async function claimDailyCheckinHandler(request, deps = {}) {
   const userRef = firestore.collection("users").doc(userId);
 
   return await firestore.runTransaction(async (tx) => {
-    const userSnap = await tx.get(userRef);
-    if (!userSnap.exists) {
-      throw new HttpsError("not-found", "User profile not found.");
-    }
+    const accounts = await readWalletAccounts(tx, firestore, [userId]);
+    const account = accounts.get(userId);
+    const userSnap = account.userSnapshot;
     const data = userSnap.data();
 
-    const now = new Date();
+    const now = deps.now instanceof Date ? deps.now : new Date();
     const todayStr = now.toISOString().slice(0, 10); // YYYY-MM-DD
 
     const lastCheckinRaw = data.lastCheckinDate;
@@ -4411,14 +4528,19 @@ async function claimDailyCheckinHandler(request, deps = {}) {
     const rewardDay = Math.min(Math.max(newStreak, 1), 7);
     const reward = rewardDay * 10;
 
-    tx.update(userRef, {
+    applyWalletMutation(tx, firestore, {
+      account,
+      amount: reward,
+      type: "daily_checkin_reward",
+      operationId: `daily_checkin_${userId}_${todayStr}`,
+      metadata: {streak: newStreak, date: todayStr},
+    });
+    tx.set(userRef, {
       lastCheckinDate: admin.firestore.FieldValue.serverTimestamp(),
       checkinStreak: newStreak,
-      balance: admin.firestore.FieldValue.increment(reward),
-      coinBalance: admin.firestore.FieldValue.increment(reward),
-    });
+    }, {merge: true});
 
-    return { reward, streak: newStreak };
+    return {reward, streak: newStreak};
   });
 }
 
@@ -6276,6 +6398,8 @@ exports.__testing = {
   createCheckoutSessionCallableHandler,
   requestRefundHandler,
   sendRoomGiftHandler,
+  sendDirectGiftHandler,
+  requestCashOutHandler,
   cleanupDeletedUserData,
   deleteCurrentUserAccountHandler,
   classifyModerationText,
@@ -6287,9 +6411,10 @@ exports.__testing = {
   isRetryableStripeError,
   requireAuth,
   parsePositiveAmount,
-  ensureUserExists,
   getCoinBalance,
-  syncWalletCoinBalance,
+  getCanonicalCoinBalance,
+  readWalletAccounts,
+  applyWalletMutation,
   handleCheckoutSessionCompleted,
   enforceRateLimit,
   parseIdField,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:uuid/uuid.dart';
 
 import '../features/room/models/room_gift_catalog.dart';
 import '../presentation/providers/user_provider.dart';
@@ -54,12 +55,14 @@ class _GiftPickerSheetContent extends ConsumerStatefulWidget {
 class _GiftPickerSheetContentState
     extends ConsumerState<_GiftPickerSheetContent> {
   RoomGiftItem? _selected;
+  String? _giftIntentKey;
   bool _sending = false;
   String? _errormessage;
 
   Future<void> _send() async {
     final gift = _selected;
     if (gift == null) return;
+    _giftIntentKey ??= const Uuid().v4();
 
     final currentUser = ref.read(userProvider);
     if (currentUser == null) return;
@@ -78,6 +81,7 @@ class _GiftPickerSheetContentState
         'giftId': gift.id,
         'coinCost': gift.coinCost,
         'senderName': currentUser.username,
+        'idempotencyKey': _giftIntentKey,
       });
       if (mounted) Navigator.of(context).pop();
     } on FirebaseFunctionsException catch (e) {
@@ -131,7 +135,12 @@ class _GiftPickerSheetContentState
                 final item = RoomGiftCatalog.items[i];
                 final isSelected = _selected?.id == item.id;
                 return InkWell(
-                  onTap: () => setState(() => _selected = item),
+                  onTap: () => setState(() {
+                    if (_selected?.id != item.id) {
+                      _giftIntentKey = null;
+                    }
+                    _selected = item;
+                  }),
                   borderRadius: BorderRadius.circular(12),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 150),
@@ -202,6 +211,3 @@ class _GiftPickerSheetContentState
     );
   }
 }
-
-
-
