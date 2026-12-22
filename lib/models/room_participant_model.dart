@@ -24,6 +24,7 @@ class RoomParticipantModel {
   final String? userStatus;
   final String? displayName;
   final String? photoUrl;
+  final bool isTestAccount;
   final DateTime joinedAt;
   final DateTime lastActiveAt;
 
@@ -52,6 +53,7 @@ class RoomParticipantModel {
     this.userStatus,
     this.displayName,
     this.photoUrl,
+    this.isTestAccount = false,
     required this.joinedAt,
     required this.lastActiveAt,
     this.rankTier = 0,
@@ -79,14 +81,15 @@ class RoomParticipantModel {
       userStatus: map['userStatus'] as String?,
       displayName: map['displayName'] as String?,
       photoUrl: map['photoUrl'] as String?,
+      isTestAccount: map['isTestAccount'] == true || map['testAccount'] == true,
       joinedAt: (map['joinedAt'] is Timestamp)
           ? (map['joinedAt'] as Timestamp).toDate()
           : DateTime.tryParse(map['joinedAt']?.toString() ?? '') ??
-                DateTime.now(),
+              DateTime.now(),
       lastActiveAt: (map['lastActiveAt'] is Timestamp)
           ? (map['lastActiveAt'] as Timestamp).toDate()
           : DateTime.tryParse(map['lastActiveAt']?.toString() ?? '') ??
-                DateTime.fromMillisecondsSinceEpoch(0),
+              DateTime.fromMillisecondsSinceEpoch(0),
       rankTier: _asInt(map['rankTier']),
       diamondLevel: _asInt(map['diamondLevel']),
       badgeTitle: map['badgeTitle'] as String?,
@@ -107,6 +110,7 @@ class RoomParticipantModel {
       if (userStatus != null) 'userStatus': userStatus,
       if (displayName != null) 'displayName': displayName,
       if (photoUrl != null) 'photoUrl': photoUrl,
+      if (isTestAccount) 'isTestAccount': true,
       if (rankTier > 0) 'rankTier': rankTier,
       if (diamondLevel > 0) 'diamondLevel': diamondLevel,
       if (badgeTitle != null) 'badgeTitle': badgeTitle,
@@ -127,6 +131,7 @@ class RoomParticipantModel {
     String? userStatus,
     String? displayName,
     String? photoUrl,
+    bool? isTestAccount,
     DateTime? joinedAt,
     DateTime? lastActiveAt,
     int? rankTier,
@@ -145,6 +150,7 @@ class RoomParticipantModel {
       userStatus: userStatus ?? this.userStatus,
       displayName: displayName ?? this.displayName,
       photoUrl: photoUrl ?? this.photoUrl,
+      isTestAccount: isTestAccount ?? this.isTestAccount,
       joinedAt: joinedAt ?? this.joinedAt,
       lastActiveAt: lastActiveAt ?? this.lastActiveAt,
       rankTier: rankTier ?? this.rankTier,
@@ -154,6 +160,3 @@ class RoomParticipantModel {
     );
   }
 }
-
-
-

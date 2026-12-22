@@ -13,6 +13,7 @@ import '../../../models/room_model.dart';
 import '../../../models/room_participant_model.dart';
 import '../../../models/mic_access_request_model.dart';
 import '../../../core/theme.dart';
+import '../../../core/testing/test_identity.dart';
 import '../../../services/diagnostic_logger.dart';
 import '../../../services/camera_viewer_tracker.dart';
 import '../../../core/providers/firebase_providers.dart';
@@ -275,7 +276,22 @@ List<RoomParticipantModel> mergeLiveRoomRemoteCameraParticipants({
   required Map<String, String> sessionDisplayNames,
   required DateTime now,
 }) {
+  final automatedUserIds = participants
+      .where(
+        (participant) => isAutomatedTestIdentity(
+          displayName: participant.displayName,
+          isTestAccount: participant.isTestAccount,
+        ),
+      )
+      .map((participant) => participant.userId)
+      .toSet();
   final merged = participants
+      .where(
+        (participant) => !isAutomatedTestIdentity(
+          displayName: participant.displayName,
+          isTestAccount: participant.isTestAccount,
+        ),
+      )
       .map(
         (participant) => remoteCameraUserIds.contains(participant.userId)
             ? participant.copyWith(camOn: true)
@@ -286,8 +302,11 @@ List<RoomParticipantModel> mergeLiveRoomRemoteCameraParticipants({
       merged.map((participant) => participant.userId).toSet();
 
   for (final userId in remoteCameraUserIds) {
-    if (existingUserIds.contains(userId)) continue;
+    if (existingUserIds.contains(userId) || automatedUserIds.contains(userId)) {
+      continue;
+    }
     final sessionName = sessionDisplayNames[userId]?.trim() ?? '';
+    if (isAutomatedTestIdentity(displayName: sessionName)) continue;
     merged.add(
       RoomParticipantModel(
         userId: userId,
@@ -377,33 +396,45 @@ class _RoomAnnouncementMarqueeState extends State<_RoomAnnouncementMarquee>
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
+      clipBehavior: Clip.hardEdge,
       child: Container(
         height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         color: const Color(0x220B0D14),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
+            final textPainter = TextPainter(
+              text: TextSpan(text: '📣 $safeText', style: widget.textStyle),
+              maxLines: 1,
+              textDirection: TextDirection.ltr,
+              textScaler: MediaQuery.textScalerOf(context),
+            )..layout();
+            final textWidth = textPainter.width;
             return AnimatedBuilder(
               animation: _controller,
-              builder: (context, child) {
+              builder: (context, _) {
                 final progress = _controller.value;
-                final start = width;
-                final end = -width;
+                final start = width + 12;
+                final end = -textWidth - 12;
                 final dx = start + (end - start) * progress;
                 return Transform.translate(
                   offset: Offset(dx, 0),
-                  child: child,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: SizedBox(
+                      width: textWidth,
+                      child: Text(
+                        '📣 $safeText',
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.clip,
+                        style: widget.textStyle,
+                      ),
+                    ),
+                  ),
                 );
               },
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '  📣 $safeText  ',
-                  maxLines: 1,
-                  overflow: TextOverflow.visible,
-                  style: widget.textStyle,
-                ),
-              ),
             );
           },
         ),
@@ -732,6 +763,13 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     try {
       final displayName = await _getUserDisplayName(currentUser.uid);
       if (!mounted) return;
+      final profile = ref.read(userProvider);
+      final isTestAccount = isAutomatedTestIdentity(
+        email: currentUser.email,
+        username: profile?.username,
+        displayName: displayName,
+        isTestAccount: profile?.isTestAccount ?? false,
+      );
 
       final controller =
           ref.read(roomControllerProvider(widget.roomId).notifier);
@@ -739,6 +777,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         currentUser.uid,
         displayName: displayName,
         avatarUrl: currentUser.photoURL,
+        isTestAccount: isTestAccount,
       );
 
       if (!mounted) return;
@@ -3555,12 +3594,19 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                           ),
                         ),
                       const SizedBox(width: 12),
-                      Text(
-                        '${room.memberCount} listeners',
-                        style: GoogleFonts.raleway(
-                          color: VelvetNoir.onSurfaceVariant,
-                          fontSize: 14,
-                        ),
+                      Consumer(
+                        builder: (context, consumerRef, _) {
+                          final listenerCount = consumerRef.watch(
+                            participantCountProvider(room.id),
+                          );
+                          return Text(
+                            '$listenerCount listeners',
+                            style: GoogleFonts.raleway(
+                              color: VelvetNoir.onSurfaceVariant,
+                              fontSize: 14,
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -3585,6 +3631,20 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       for (final uid in rtcService?.remoteVideoUids ?? const <int>[])
         if (rtcService?.userIdForUid(uid) case final userId?) userId,
     };
+    final visibleRemoteCameraUserIds = remoteCameraUserIds
+        .where(
+          (userId) => !isAutomatedTestIdentity(
+            displayName: sessionState.userDisplayNames[userId],
+          ),
+        )
+        .toSet();
+    final includeCurrentUser = currentUser != null &&
+        !isAutomatedTestIdentity(
+          email: currentUser.email,
+          displayName:
+              sessionState.userDisplayNames[currentUser.uid] ??
+              currentUser.displayName,
+        );
     final totalDiamonds = participants.fold<int>(
       0,
       (total, participant) => total + participant.diamondLevel,
@@ -3593,12 +3653,12 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       ...participants
           .where((participant) => participant.camOn || participant.micOn)
           .map((participant) => participant.userId),
-      ...remoteCameraUserIds,
+      ...visibleRemoteCameraUserIds,
     }.length;
     final observedListenerIds = {
       ...participants.map((participant) => participant.userId),
-      ...remoteCameraUserIds,
-      if (currentUser != null) currentUser.uid,
+      ...visibleRemoteCameraUserIds,
+      if (includeCurrentUser) currentUser.uid,
     };
     final selfResolvedName = currentUser != null
         ? (sessionState.userDisplayNames[currentUser.uid]?.trim() ?? '')
@@ -3753,13 +3813,12 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           const SizedBox(height: 8),
           Consumer(
             builder: (context, consumerRef, _) {
-              final followerIds =
-                  consumerRef
+              final followerIds = consumerRef
                       .watch(roomFollowerIdsProvider(room.id))
                       .valueOrNull ??
                   const <String>[];
-              final isFollowing = currentUser != null &&
-                  followerIds.contains(currentUser.uid);
+              final isFollowing =
+                  currentUser != null && followerIds.contains(currentUser.uid);
 
               return Row(
                 children: [

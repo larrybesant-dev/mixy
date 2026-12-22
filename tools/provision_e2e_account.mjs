@@ -59,12 +59,23 @@ async function main() {
       password,
       returnSecureToken: true,
     });
-    await callFirebaseAuth(apiKey, 'signInWithPassword', {
+    const signedIn = await callFirebaseAuth(apiKey, 'signInWithPassword', {
       email,
       password,
       returnSecureToken: true,
     });
-    accounts.push({ email, password, uid: created.localId, workerIndex: index });
+    await callFirebaseAuth(apiKey, 'update', {
+      idToken: signedIn.idToken,
+      displayName: email.split('@')[0],
+      returnSecureToken: false,
+    });
+    accounts.push({
+      email,
+      password,
+      uid: created.localId,
+      workerIndex: index,
+      isTestAccount: true,
+    });
     console.log(`Created and verified Firebase test account ${index + 1}/${count}: ${email}`);
   }
 

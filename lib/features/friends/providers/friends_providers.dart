@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../models/friend_request_model.dart';
 import '../../../models/presence_model.dart';
 import '../../../models/user_model.dart';
+import '../../../core/testing/test_identity.dart';
 import '../../../presentation/providers/user_provider.dart';
 import '../../../services/friend_service.dart';
 import '../../../services/presence_repository.dart';
@@ -385,6 +386,14 @@ final friendSuggestionsProvider = FutureProvider.autoDispose<List<UserModel>>((
     ...outgoingIds,
   };
   return suggestions
+      .where(
+        (user) => !isAutomatedTestIdentity(
+          email: user.email,
+          username: user.username,
+          displayName: user.displayName,
+          isTestAccount: user.isTestAccount,
+        ),
+      )
       .where((user) => !excludedIds.contains(user.id))
       .take(24)
       .toList(growable: false);

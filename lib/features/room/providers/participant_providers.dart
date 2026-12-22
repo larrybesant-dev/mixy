@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/firestore/firestore_debug_tracing.dart';
+import '../../../core/testing/test_identity.dart';
 import '../../../models/room_participant_model.dart';
 import '../../../presentation/providers/user_provider.dart';
 import '../controllers/room_state.dart';
@@ -252,6 +253,12 @@ List<RoomParticipantModel> _mapParticipants(
   final participants = snapshot.docs
       .map((doc) => RoomParticipantModel.fromMap(doc.data()))
       .where((participant) => _isParticipantFresh(participant, now: now))
+      .where(
+        (participant) => !isAutomatedTestIdentity(
+          displayName: participant.displayName,
+          isTestAccount: participant.isTestAccount,
+        ),
+      )
       .toList(growable: false);
 
   // Deduplicate by userId — ensures a user only appears once in the roster

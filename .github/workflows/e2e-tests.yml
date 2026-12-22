@@ -96,12 +96,8 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps ${{ matrix.browser }}
 
-      - name: Validate auth test secrets
-        env:
-          TEST_ACCOUNTS_JSON: ${{ secrets.TEST_ACCOUNTS_JSON }}
-          E2E_ACCOUNT_INDEX: ${{ matrix.account_index }}
-        run: |
-          node -e "const pool=JSON.parse(process.env.TEST_ACCOUNTS_JSON||'{}').accounts||[]; const i=Number(process.env.E2E_ACCOUNT_INDEX); if(!pool[i]?.email||!pool[i]?.password) throw new Error('Missing E2E account at index '+i); console.log('Validated isolated E2E account index '+i)"
+      - name: Provision disposable E2E account
+        run: npm run test:e2e:provision-account -- --count=1
 
       - name: Run E2E tests - ${{ matrix.browser }}
         run: |
@@ -110,9 +106,12 @@ jobs:
             --shard=${{ matrix.shard }} \
             --grep-invert="MixVy Performance & Accessibility"
         env:
-          TEST_ACCOUNTS_JSON: ${{ secrets.TEST_ACCOUNTS_JSON }}
-          E2E_ACCOUNT_INDEX: ${{ matrix.account_index }}
+          E2E_ACCOUNT_INDEX: '0'
           AUTH_REQUIRED: '1'
+
+      - name: Delete disposable E2E account
+        if: always()
+        run: npm run test:e2e:delete-provisioned-accounts
 
       - name: Upload test report
         if: always() && hashFiles('playwright-report/**') != ''
@@ -163,21 +162,20 @@ jobs:
       - name: Install Playwright browsers (chromium)
         run: npx playwright install --with-deps chromium
 
-      - name: Validate auth test secrets
-        env:
-          TEST_ACCOUNTS_JSON: ${{ secrets.TEST_ACCOUNTS_JSON }}
-          E2E_ACCOUNT_INDEX: '7'
-        run: |
-          node -e "const pool=JSON.parse(process.env.TEST_ACCOUNTS_JSON||'{}').accounts||[]; const i=Number(process.env.E2E_ACCOUNT_INDEX); if(!pool[i]?.email||!pool[i]?.password) throw new Error('Missing E2E account at index '+i); console.log('Validated isolated E2E account index '+i)"
+      - name: Provision disposable E2E account
+        run: npm run test:e2e:provision-account -- --count=1
 
       - name: Run performance/accessibility suite (advisory)
         run: |
           npx playwright test e2e/05-performance-accessibility.spec.ts \
             --project=chromium
         env:
-          TEST_ACCOUNTS_JSON: ${{ secrets.TEST_ACCOUNTS_JSON }}
-          E2E_ACCOUNT_INDEX: '7'
+          E2E_ACCOUNT_INDEX: '0'
           AUTH_REQUIRED: '1'
+
+      - name: Delete disposable E2E account
+        if: always()
+        run: npm run test:e2e:delete-provisioned-accounts
 
       - name: Upload advisory report
         if: always() && hashFiles('playwright-report/**') != ''

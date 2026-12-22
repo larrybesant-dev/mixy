@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mixvy/features/ads/ad_manager.dart';
 import 'package:mixvy/features/feed/controllers/feed_controller.dart';
+import 'package:mixvy/features/feed/screens/discovery_feed_screen.dart';
 import 'package:mixvy/features/payments/premium_entitlement.dart';
 import 'package:mixvy/features/profile/profile_controller.dart';
 
@@ -61,6 +62,27 @@ void main() {
       expect(friendsIndex, greaterThanOrEqualTo(0));
       expect(searchIndex, greaterThan(friendsIndex));
       expect(notificationsIndex, greaterThan(searchIndex));
+    });
+
+    test('uses room category icons and a microphone fallback', () {
+      expect(liveNowCategoryIcon('Music'), Icons.music_note_rounded);
+      expect(liveNowCategoryIcon('dance'), Icons.music_note_rounded);
+      expect(liveNowCategoryIcon('Gaming'), Icons.sports_esports_rounded);
+      expect(liveNowCategoryIcon('Tech Talk'), Icons.computer_rounded);
+      expect(liveNowCategoryIcon('Deep Talk'), Icons.mic_rounded);
+      expect(liveNowCategoryIcon(null), Icons.mic_rounded);
+    });
+
+    test('balances tabs and hides avatar clusters with zero listeners', () {
+      final source = File(
+        'lib/features/feed/screens/discovery_feed_screen.dart',
+      ).readAsStringSync();
+
+      expect(source, contains('BoxConstraints(maxWidth: 420)'));
+      expect(
+        source,
+        contains('activeListenerCount > 0 && clusterUids.isNotEmpty'),
+      );
     });
   });
 
