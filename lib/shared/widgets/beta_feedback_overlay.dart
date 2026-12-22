@@ -4,6 +4,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+@visibleForTesting
+List<Map<String, Object>> buildQuickBetaFeedbackSections({
+  required String category,
+  required String message,
+  required String route,
+}) {
+  return [
+    {
+      'title': 'Quick Feedback',
+      'items': [
+        {
+          'label': category,
+          'status': 'untested',
+          'note': 'Route: $route\n$message',
+        },
+      ],
+    },
+  ];
+}
+
 class BetaFeedbackOverlay extends StatelessWidget {
   const BetaFeedbackOverlay({super.key, required this.child});
 
@@ -65,11 +85,12 @@ class _BetaFeedbackSheetState extends ConsumerState<BetaFeedbackSheet> {
         'submitBetaFeedback',
       );
       await callable.call<Map<String, dynamic>>({
-        'category': _category,
-        'message': message,
-        'route': route,
-        'platform': defaultTargetPlatform.name,
-        'isWeb': kIsWeb,
+        'sections': buildQuickBetaFeedbackSections(
+          category: _category,
+          message: message,
+          route: route,
+        ),
+        'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
       });
 
       if (!mounted) return;
@@ -157,6 +178,3 @@ class _BetaFeedbackSheetState extends ConsumerState<BetaFeedbackSheet> {
     );
   }
 }
-
-
-
