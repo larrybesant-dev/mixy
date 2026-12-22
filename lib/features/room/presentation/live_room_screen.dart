@@ -763,6 +763,13 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     try {
       final displayName = await _getUserDisplayName(currentUser.uid);
       if (!mounted) return;
+      final profile = ref.read(userProvider);
+      final isTestAccount = isAutomatedTestIdentity(
+        email: currentUser.email,
+        username: profile?.username,
+        displayName: displayName,
+        isTestAccount: profile?.isTestAccount ?? false,
+      );
 
       final controller =
           ref.read(roomControllerProvider(widget.roomId).notifier);
@@ -770,6 +777,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         currentUser.uid,
         displayName: displayName,
         avatarUrl: currentUser.photoURL,
+        isTestAccount: isTestAccount,
       );
 
       if (!mounted) return;

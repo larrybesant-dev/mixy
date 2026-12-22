@@ -31,7 +31,6 @@ import '../../core/services/feature_gate_service.dart';
 import '../../core/telemetry/app_telemetry.dart';
 import '../../models/mic_access_request_model.dart';
 import '../../models/room_participant_model.dart';
-import '../../presentation/providers/user_provider.dart';
 import '../../services/session_persistence_service.dart';
 import 'controllers/room_state.dart';
 import 'models/room_theme_model.dart';
@@ -1287,6 +1286,7 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
     String userId, {
     String? displayName,
     String? avatarUrl,
+    bool isTestAccount = false,
   }) async {
     _keepAliveLink ??= ref.keepAlive();
     final normalizedUserId = userId.trim();
@@ -1305,12 +1305,10 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
         debugPrint('LOG: [Web] Profile fetch failed during join: $e');
       }
     }
-    final profile = ref.read(userProvider);
-    final isTestAccount = isAutomatedTestIdentity(
-      email: profile?.email,
-      username: profile?.username,
+    final shouldMarkAsTestAccount =
+        isTestAccount ||
+        isAutomatedTestIdentity(
       displayName: normalizedDisplayName,
-      isTestAccount: profile?.isTestAccount ?? false,
     );
 
     // Guard: ignore redundant join if already joined/joining for this user
@@ -1410,7 +1408,7 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
           userId: normalizedUserId,
           displayName: normalizedDisplayName,
           photoUrl: avatarUrl,
-          isTestAccount: isTestAccount,
+          isTestAccount: shouldMarkAsTestAccount,
           transaction: transaction,
         );
       });
