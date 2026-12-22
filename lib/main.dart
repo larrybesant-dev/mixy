@@ -211,6 +211,12 @@ Future<void> main() async {
       action: LaunchMonitoring.uncaughtError,
       message: 'Unhandled Flutter framework error.',
       result: 'framework',
+      metadata: buildUncaughtErrorMetadata(
+        error: details.exception,
+        stackTrace: details.stack,
+        route: _currentLaunchRoute(),
+        buildVersion: _appVersion,
+      ),
       error: details.exception,
       stackTrace: details.stack,
     );
@@ -227,6 +233,12 @@ Future<void> main() async {
       action: LaunchMonitoring.uncaughtError,
       message: 'Unhandled platform error.',
       result: 'platform',
+      metadata: buildUncaughtErrorMetadata(
+        error: error,
+        stackTrace: stackTrace,
+        route: _currentLaunchRoute(),
+        buildVersion: _appVersion,
+      ),
       error: error,
       stackTrace: stackTrace,
     );
@@ -254,4 +266,10 @@ Future<void> main() async {
       child: const MixVyApp(),
     ),
   );
+}
+
+String _currentLaunchRoute() {
+  final route =
+      kIsWeb ? Uri.base.path : ui.PlatformDispatcher.instance.defaultRouteName;
+  return route.isEmpty ? '/' : route;
 }

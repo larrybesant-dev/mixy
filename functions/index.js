@@ -172,14 +172,35 @@ const OPERATIONAL_SIGNAL_CODES = new Set([
   "launch_payment_entitlement_mismatch",
   "launch_uncaught_error",
 ]);
+const UNCAUGHT_ERROR_METADATA_KEYS = new Set([
+  "errorType",
+  "errorMessage",
+  "route",
+  "buildVersion",
+  "stackFrames",
+]);
 
-function sanitizeOperationalMetadata(metadata) {
+function sanitizeOperationalMetadata(metadata, allowedKeys) {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return {};
-  return Object.fromEntries(Object.entries(metadata).slice(0, 10).map(([key, value]) => {
+  const entries = Object.entries(metadata)
+    .filter(([key]) => !allowedKeys || allowedKeys.has(key))
+    .slice(0, 10)
+    .map(([key, value]) => {
     const safeKey = String(key).replace(/[^a-zA-Z0-9_]/g, "_").slice(0, 40);
+    if (safeKey === "stackFrames" && Array.isArray(value)) {
+      return [
+        safeKey,
+        value
+          .filter((frame) => typeof frame === "string")
+          .slice(0, 2)
+          .map((frame) => frame.slice(0, 240)),
+      ];
+    }
     const safeValue = ["string", "number", "boolean"].includes(typeof value) ? value : String(value);
-    return [safeKey, typeof safeValue === "string" ? safeValue.slice(0, 120) : safeValue];
-  }));
+    const maxLength = safeKey === "errorMessage" ? 240 : 120;
+    return [safeKey, typeof safeValue === "string" ? safeValue.slice(0, maxLength) : safeValue];
+  });
+  return Object.fromEntries(entries);
 }
 
 async function recordOperationalSignalHandler(request) {
@@ -197,7 +218,10 @@ async function recordOperationalSignalHandler(request) {
     result: typeof request.data?.result === "string" ? request.data.result.slice(0, 80) : null,
     authenticated: Boolean(request.auth),
     uid: request.auth?.uid || null,
-    metadata: sanitizeOperationalMetadata(request.data?.metadata),
+    metadata: sanitizeOperationalMetadata(
+      request.data?.metadata,
+      code === "launch_uncaught_error" ? UNCAUGHT_ERROR_METADATA_KEYS : null,
+    ),
   });
   return {accepted: true};
 }

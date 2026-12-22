@@ -49,4 +49,36 @@ describe("operational launch signals", () => {
     assert.equal(sanitized.unsafe_key.length, 120);
     assert.equal(sanitized.nested, "[object Object]");
   });
+
+  it("preserves only bounded launch error metadata", () => {
+    const sanitized = sanitizeOperationalMetadata(
+      {
+        errorType: "StateError",
+        errorMessage: "x".repeat(400),
+        route: "/rooms/room/example",
+        buildVersion: "build-123",
+        stackFrames: ["frame-1", "y".repeat(300), "frame-3"],
+        unexpected: "must not be logged",
+      },
+      new Set([
+        "errorType",
+        "errorMessage",
+        "route",
+        "buildVersion",
+        "stackFrames",
+      ]),
+    );
+
+    assert.deepEqual(Object.keys(sanitized), [
+      "errorType",
+      "errorMessage",
+      "route",
+      "buildVersion",
+      "stackFrames",
+    ]);
+    assert.equal(sanitized.errorMessage.length, 240);
+    assert.equal(sanitized.stackFrames.length, 2);
+    assert.equal(sanitized.stackFrames[1].length, 240);
+    assert.equal(sanitized.unexpected, undefined);
+  });
 });
