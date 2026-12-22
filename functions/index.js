@@ -1,6 +1,7 @@
 const {onRequest, onCall, HttpsError} = require("firebase-functions/v2/https");
 const {onDocumentCreated, onDocumentWritten} = require("firebase-functions/v2/firestore");
 const {onSchedule} = require("firebase-functions/v2/scheduler");
+const {setGlobalOptions} = require("firebase-functions/v2");
 const {onRequest: onRequestV1} = require("firebase-functions/v1/https");
 const functionsV1 = require("firebase-functions/v1");
 const logger = require("firebase-functions/logger");
@@ -26,6 +27,25 @@ const {
 } = require("./dating_matching");
 
 admin.initializeApp();
+
+const DEFAULT_FUNCTION_OPTIONS = Object.freeze({
+  maxInstances: 2,
+  minInstances: 0,
+});
+const COST_SENSITIVE_OPTIONS = Object.freeze({
+  maxInstances: 1,
+  minInstances: 0,
+});
+const RTC_FUNCTION_OPTIONS = Object.freeze({
+  maxInstances: 3,
+  minInstances: 0,
+});
+const GEN1_TRIGGER_OPTIONS = Object.freeze({
+  maxInstances: 2,
+  minInstances: 0,
+});
+
+setGlobalOptions(DEFAULT_FUNCTION_OPTIONS);
 
 // firebase-tools may provide FIREBASE_CONFIG without databaseURL in some
 // deploy/analyze contexts. RTDB trigger registration requires this value.
@@ -817,7 +837,10 @@ async function createPaymentIntentHandler(request, deps = {}) {
   };
 }
 
-exports.createPaymentIntent = onCall({secrets: [STRIPE_SECRET]}, async (request) =>
+exports.createPaymentIntent = onCall({
+  ...COST_SENSITIVE_OPTIONS,
+  secrets: [STRIPE_SECRET],
+}, async (request) =>
   createPaymentIntentHandler(request),
 );
 
@@ -1081,7 +1104,10 @@ async function handleCheckoutSessionCompleted(session, deps = {}) {
   });
 }
 
-exports.recordStripePaymentSuccess = onCall({secrets: [STRIPE_SECRET]}, async (request) =>
+exports.recordStripePaymentSuccess = onCall({
+  ...COST_SENSITIVE_OPTIONS,
+  secrets: [STRIPE_SECRET],
+}, async (request) =>
   recordStripePaymentSuccessHandler(request),
 );
 
@@ -1159,7 +1185,8 @@ async function sendCoinTransferHandler(request, deps = {}) {
   return {transactionId};
 }
 
-exports.sendCoinTransfer = onCall(async (request) => sendCoinTransferHandler(request));
+exports.sendCoinTransfer = onCall(COST_SENSITIVE_OPTIONS, async (request) =>
+  sendCoinTransferHandler(request));
 
 async function requestCoinTransferHandler(request, deps = {}) {
   const requesterId = requireAuth(request);
@@ -1204,7 +1231,7 @@ async function requestCoinTransferHandler(request, deps = {}) {
   return {transactionId: transactionRef.id, deduplicated: false};
 }
 
-exports.requestCoinTransfer = onCall(async (request) =>
+exports.requestCoinTransfer = onCall(COST_SENSITIVE_OPTIONS, async (request) =>
   requestCoinTransferHandler(request),
 );
 
@@ -1244,7 +1271,7 @@ async function generateReferralCodeHandler(request, deps = {}) {
   throw new HttpsError("aborted", "Could not generate referral code. Please retry.");
 }
 
-exports.generateReferralCode = onCall(async (request) =>
+exports.generateReferralCode = onCall(COST_SENSITIVE_OPTIONS, async (request) =>
   generateReferralCodeHandler(request),
 );
 
@@ -1291,7 +1318,7 @@ async function redeemReferralCodeHandler(request, deps = {}) {
   return {redeemed: true, referralId: referralRef.id};
 }
 
-exports.redeemReferralCode = onCall(async (request) =>
+exports.redeemReferralCode = onCall(COST_SENSITIVE_OPTIONS, async (request) =>
   redeemReferralCodeHandler(request),
 );
 
@@ -1690,7 +1717,8 @@ async function sendRoomGiftHandler(request, deps = {}) {
   return {giftEventId};
 }
 
-exports.sendRoomGift = onCall(async (request) => sendRoomGiftHandler(request));
+exports.sendRoomGift = onCall(COST_SENSITIVE_OPTIONS, async (request) =>
+  sendRoomGiftHandler(request));
 
 // ---------------------------------------------------------------------------
 // sendDirectGift — send a gift from one user to another outside of a room.
@@ -1795,7 +1823,7 @@ async function sendDirectGiftHandler(request, deps = {}) {
   return {giftEventId};
 }
 
-exports.sendDirectGift = onCall(async (request) =>
+exports.sendDirectGift = onCall(COST_SENSITIVE_OPTIONS, async (request) =>
   sendDirectGiftHandler(request),
 );
 
@@ -1835,7 +1863,10 @@ async function getStripeConnectStatusHandler(request, deps = {}) {
   };
 }
 
-exports.getStripeConnectStatus = onCall({secrets: [STRIPE_SECRET]}, async (request) =>
+exports.getStripeConnectStatus = onCall({
+  ...COST_SENSITIVE_OPTIONS,
+  secrets: [STRIPE_SECRET],
+}, async (request) =>
   getStripeConnectStatusHandler(request),
 );
 
@@ -1862,7 +1893,10 @@ async function createStripeConnectOnboardingLinkHandler(request, deps = {}) {
   };
 }
 
-exports.createStripeConnectOnboardingLink = onCall({secrets: [STRIPE_SECRET]}, async (request) =>
+exports.createStripeConnectOnboardingLink = onCall({
+  ...COST_SENSITIVE_OPTIONS,
+  secrets: [STRIPE_SECRET],
+}, async (request) =>
   createStripeConnectOnboardingLinkHandler(request),
 );
 
@@ -1881,7 +1915,10 @@ async function createStripeConnectDashboardLinkHandler(request, deps = {}) {
   };
 }
 
-exports.createStripeConnectDashboardLink = onCall({secrets: [STRIPE_SECRET]}, async (request) =>
+exports.createStripeConnectDashboardLink = onCall({
+  ...COST_SENSITIVE_OPTIONS,
+  secrets: [STRIPE_SECRET],
+}, async (request) =>
   createStripeConnectDashboardLinkHandler(request),
 );
 
@@ -2154,7 +2191,9 @@ async function listCreatorSubscriptionMarketplaceHandler(request, deps = {}) {
   };
 }
 
-exports.listCreatorSubscriptionMarketplace = onCall(async (request) =>
+exports.listCreatorSubscriptionMarketplace = onCall(
+  COST_SENSITIVE_OPTIONS,
+  async (request) =>
   listCreatorSubscriptionMarketplaceHandler(request),
 );
 
@@ -2283,7 +2322,10 @@ async function getCreatorSubscriptionOverviewHandler(request, deps = {}) {
   };
 }
 
-exports.getCreatorSubscriptionOverview = onCall({secrets: [STRIPE_SECRET]}, async (request) =>
+exports.getCreatorSubscriptionOverview = onCall({
+  ...COST_SENSITIVE_OPTIONS,
+  secrets: [STRIPE_SECRET],
+}, async (request) =>
   getCreatorSubscriptionOverviewHandler(request),
 );
 
@@ -2426,7 +2468,10 @@ async function saveCreatorSubscriptionOfferHandler(request, deps = {}) {
   }, deps);
 }
 
-exports.saveCreatorSubscriptionOffer = onCall({secrets: [STRIPE_SECRET]}, async (request) =>
+exports.saveCreatorSubscriptionOffer = onCall({
+  ...COST_SENSITIVE_OPTIONS,
+  secrets: [STRIPE_SECRET],
+}, async (request) =>
   saveCreatorSubscriptionOfferHandler(request),
 );
 
@@ -2561,7 +2606,10 @@ async function createCreatorSubscriptionCheckoutHandler(request, deps = {}) {
   return {url: session.url};
 }
 
-exports.createCreatorSubscriptionCheckout = onCall({secrets: [STRIPE_SECRET]}, async (request) =>
+exports.createCreatorSubscriptionCheckout = onCall({
+  ...COST_SENSITIVE_OPTIONS,
+  secrets: [STRIPE_SECRET],
+}, async (request) =>
   createCreatorSubscriptionCheckoutHandler(request),
 );
 
@@ -2681,7 +2729,10 @@ async function changeCreatorSubscriptionTierHandler(request, deps = {}) {
   };
 }
 
-exports.changeCreatorSubscriptionTier = onCall({secrets: [STRIPE_SECRET]}, async (request) =>
+exports.changeCreatorSubscriptionTier = onCall({
+  ...COST_SENSITIVE_OPTIONS,
+  secrets: [STRIPE_SECRET],
+}, async (request) =>
   changeCreatorSubscriptionTierHandler(request),
 );
 
@@ -2800,7 +2851,10 @@ async function cancelCreatorSubscriptionHandler(request, deps = {}) {
   }, deps);
 }
 
-exports.cancelCreatorSubscription = onCall({secrets: [STRIPE_SECRET]}, async (request) =>
+exports.cancelCreatorSubscription = onCall({
+  ...COST_SENSITIVE_OPTIONS,
+  secrets: [STRIPE_SECRET],
+}, async (request) =>
   cancelCreatorSubscriptionHandler(request),
 );
 
@@ -3103,7 +3157,10 @@ async function generateAgoraTokenHandler(request, deps = {}) {
   };
 }
 
-exports.generateAgoraToken = onCall({secrets: [AGORA_APP_ID, AGORA_APP_CERTIFICATE]}, async (request) => generateAgoraTokenHandler(request));
+exports.generateAgoraToken = onCall({
+  ...RTC_FUNCTION_OPTIONS,
+  secrets: [AGORA_APP_ID, AGORA_APP_CERTIFICATE],
+}, async (request) => generateAgoraTokenHandler(request));
 
 async function generateTurnCredentialsHandler(request) {
   const authUid = requireAuth(request);
@@ -3153,7 +3210,10 @@ async function generateTurnCredentialsHandler(request) {
   }
 }
 
-exports.generateTurnCredentials = onCall({secrets: [METERED_API_KEY]}, async (request) => generateTurnCredentialsHandler(request));
+exports.generateTurnCredentials = onCall({
+  ...RTC_FUNCTION_OPTIONS,
+  secrets: [METERED_API_KEY],
+}, async (request) => generateTurnCredentialsHandler(request));
 
 async function requestRefundHandler(request, deps = {}) {
   const requesterId = requireAuth(request);
@@ -3226,7 +3286,8 @@ async function requestRefundHandler(request, deps = {}) {
   };
 }
 
-exports.requestRefund = onCall(async (request) => requestRefundHandler(request));
+exports.requestRefund = onCall(COST_SENSITIVE_OPTIONS, async (request) =>
+  requestRefundHandler(request));
 
 async function cleanupDeletedUserData(uid, deps = {}) {
   const firestore = deps.firestore || db;
@@ -3287,7 +3348,9 @@ async function cleanupDeletedUserData(uid, deps = {}) {
   logger.info(`Cleanup complete for deleted user: ${uid}`);
 }
 
-exports.cleanupDeletedUser = functionsV1.auth.user().onDelete(async (user) => {
+exports.cleanupDeletedUser = functionsV1
+  .runWith(GEN1_TRIGGER_OPTIONS)
+  .auth.user().onDelete(async (user) => {
   if (!user || !user.uid) {
     return;
   }
@@ -3602,11 +3665,17 @@ exports.validateConversationBlockEnforcement = onDocumentCreated(
 );
 
 // Create Stripe Checkout Session
-exports.createCheckoutSession = onRequest({secrets: [STRIPE_SECRET]}, async (req, res) =>
+exports.createCheckoutSession = onRequest({
+  ...COST_SENSITIVE_OPTIONS,
+  secrets: [STRIPE_SECRET],
+}, async (req, res) =>
   createCheckoutSessionHandler(req, res),
 );
 
-exports.createCheckoutSessionCallable = onCall({secrets: [STRIPE_SECRET]}, async (request) =>
+exports.createCheckoutSessionCallable = onCall({
+  ...COST_SENSITIVE_OPTIONS,
+  secrets: [STRIPE_SECRET],
+}, async (request) =>
   createCheckoutSessionCallableHandler(request),
 );
 
@@ -3948,20 +4017,14 @@ async function handleCreatorSubscriptionInvoice(invoice, deps = {}) {
 }
 
 async function reconcileCreatorSubscriptionsHandler(deps = {}) {
-  const firestore = deps.firestore || db;
-  let stripeClient = deps.stripeClient;
-  if (!stripeClient) {
-    try {
-      stripeClient = getStripe();
-    } catch (error) {
-      // Beta deployments may hold a live key without ENABLE_LIVE_STRIPE; skip quietly.
-      if (error?.code === "failed-precondition") {
-        logger.info("Creator subscription reconciliation skipped: live Stripe disabled");
-        return {checked: 0, updated: 0, failed: 0, skipped: true};
-      }
-      throw error;
-    }
+  const liveStripeEnabled =
+    deps.liveStripeEnabled ?? ENABLE_LIVE_STRIPE;
+  if (!liveStripeEnabled) {
+    logger.info("Creator subscription reconciliation skipped: live Stripe disabled");
+    return {checked: 0, updated: 0, failed: 0, skipped: true};
   }
+  const firestore = deps.firestore || db;
+  const stripeClient = deps.stripeClient || getStripe();
   const subscriptionsSnap = await firestore.collection("creator_subscriptions")
     .where("status", "in", NONTERMINAL_CREATOR_SUBSCRIPTION_STATUSES)
     .limit(100).get();
@@ -4023,6 +4086,7 @@ async function reconcileCreatorSubscriptionsHandler(deps = {}) {
 }
 
 exports.reconcileCreatorSubscriptions = onSchedule({
+  ...COST_SENSITIVE_OPTIONS,
   schedule: "every 6 hours",
   secrets: [STRIPE_SECRET],
 }, async () => reconcileCreatorSubscriptionsHandler());
@@ -4136,11 +4200,18 @@ async function handleChargeRefunded(charge, deps = {}) {
     : {revoked: false, reason: "partial_refund", userId};
 }
 
-exports.stripeWebhook = functionsV1.runWith({secrets: ["STRIPE_WEBHOOK_SECRET"]}).https.onRequest(async (req, res) => {
-  return stripeWebhookHandler(req, res);
-});
+exports.stripeWebhook = functionsV1.runWith({
+  ...GEN1_TRIGGER_OPTIONS,
+  secrets: ["STRIPE_SECRET", "STRIPE_WEBHOOK_SECRET"],
+}).https.onRequest(async (req, res) => stripeWebhookHandler(req, res));
 
 async function retryFailedStripeWebhooksHandler(deps = {}) {
+  const liveStripeEnabled =
+    deps.liveStripeEnabled ?? ENABLE_LIVE_STRIPE;
+  if (!liveStripeEnabled) {
+    logger.info("Stripe webhook retry skipped: live Stripe disabled");
+    return {processed: 0, recovered: 0, failed: 0, skipped: true};
+  }
   const firestore = deps.firestore || db;
   const stripeClient = deps.stripeClient || getStripe();
   const failures = await firestore.collection("stripe_webhook_failures")
@@ -4180,6 +4251,7 @@ async function retryFailedStripeWebhooksHandler(deps = {}) {
 }
 
 exports.retryFailedStripeWebhooks = onSchedule({
+  ...COST_SENSITIVE_OPTIONS,
   schedule: "every 5 minutes",
   secrets: [STRIPE_SECRET],
 }, async () => retryFailedStripeWebhooksHandler());
@@ -4239,7 +4311,8 @@ async function adminSetEntitlementHandler(request, deps = {}) {
   return {success: true, userId: targetUserId, active};
 }
 
-exports.adminSetEntitlement = onCall(async (request) => adminSetEntitlementHandler(request));
+exports.adminSetEntitlement = onCall(COST_SENSITIVE_OPTIONS, async (request) =>
+  adminSetEntitlementHandler(request));
 
 // ---------------------------------------------------------------------------
 // Beta feedback
@@ -4349,7 +4422,8 @@ async function claimDailyCheckinHandler(request, deps = {}) {
   });
 }
 
-exports.claimDailyCheckin = onCall(async (request) => claimDailyCheckinHandler(request));
+exports.claimDailyCheckin = onCall(COST_SENSITIVE_OPTIONS, async (request) =>
+  claimDailyCheckinHandler(request));
 
 exports.syncPostCommentCount = onDocumentWritten(
   "posts/{postId}/comments/{commentId}",
@@ -4867,7 +4941,10 @@ async function retryWithBackoff(
  * cascade into full job failure.
  */
 exports.cleanupExpiredSpeedDatingSessions = onSchedule(
-  "every 5 minutes",
+  {
+    ...COST_SENSITIVE_OPTIONS,
+    schedule: "every 5 minutes",
+  },
   async () => {
     const startTime = Date.now();
     let sessionsCleaned = 0;
@@ -5027,7 +5104,10 @@ exports.cleanupExpiredSpeedDatingSessions = onSchedule(
  * Stories are 24-hour ephemeral content, so we purge them server-side to
  * keep Firestore tidy and billing low.
  */
-exports.cleanupExpiredStories = onSchedule("every 24 hours", async () => {
+exports.cleanupExpiredStories = onSchedule({
+  ...COST_SENSITIVE_OPTIONS,
+  schedule: "every 24 hours",
+}, async () => {
   const now = admin.firestore.Timestamp.now();
 
   // collectionGroup query across all users' stories sub-collections
@@ -5052,7 +5132,10 @@ exports.cleanupExpiredStories = onSchedule("every 24 hours", async () => {
  * cleanupExpiredMessages – scheduled retention job that hard-deletes expired
  * conversation messages and repairs parent conversation preview metadata.
  */
-exports.cleanupExpiredMessages = onSchedule("every 6 hours", async () => {
+exports.cleanupExpiredMessages = onSchedule({
+  ...COST_SENSITIVE_OPTIONS,
+  schedule: "every 6 hours",
+}, async () => {
   const now = admin.firestore.Timestamp.now();
   const touchedConversationIds = new Set();
   let deletedCount = 0;
@@ -5652,7 +5735,9 @@ exports.getCurrentUserProfile = onRequest(
 // Keeps Firestore `presence/{userId}` truthful using RTDB onDisconnect-driven
 // session state. This is the canonical bridge from transport truth to UI truth.
 if (ENABLE_RTDB_PRESENCE_SYNC) {
-  exports.syncPresenceFromRtdbSessions = functionsV1.database
+  exports.syncPresenceFromRtdbSessions = functionsV1
+    .runWith(GEN1_TRIGGER_OPTIONS)
+    .database
     .ref("/status/{userId}/sessions/{sessionId}")
     .onWrite(async (change, context) => {
     const userId = context.params && context.params.userId;
