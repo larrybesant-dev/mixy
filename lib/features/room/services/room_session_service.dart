@@ -151,6 +151,7 @@ class RoomSessionService {
     required String userId,
     String? displayName,
     String? photoUrl,
+    bool isTestAccount = false,
     Transaction? transaction,
   }) async {
     final normalizedRoomId = roomId.trim();
@@ -361,7 +362,8 @@ class RoomSessionService {
           roomData['participantAvatarUrlsById'],
         );
 
-        if (!audienceIds.contains(normalizedUserId) &&
+        if (!isTestAccount &&
+            !audienceIds.contains(normalizedUserId) &&
             !stageIds.contains(normalizedUserId)) {
           audienceIds.add(normalizedUserId);
         }
@@ -373,7 +375,7 @@ class RoomSessionService {
         final effectivePhotoUrl = normalizedPhotoUrl.isNotEmpty
             ? normalizedPhotoUrl
             : currentPhotoUrl;
-        if (effectivePhotoUrl.isNotEmpty) {
+        if (!isTestAccount && effectivePhotoUrl.isNotEmpty) {
           avatarUrlsById[normalizedUserId] = effectivePhotoUrl;
         }
 
@@ -394,6 +396,7 @@ class RoomSessionService {
                   'displayName': normalizedDisplayName,
                 if (normalizedPhotoUrl.isNotEmpty)
                   'photoUrl': normalizedPhotoUrl,
+                if (isTestAccount) 'isTestAccount': true,
               },
               SetOptions(merge: true));
         } else {
@@ -408,6 +411,7 @@ class RoomSessionService {
             if (normalizedDisplayName.isNotEmpty)
               'displayName': normalizedDisplayName,
             if (normalizedPhotoUrl.isNotEmpty) 'photoUrl': normalizedPhotoUrl,
+            if (isTestAccount) 'isTestAccount': true,
             'joinedAt': FieldValue.serverTimestamp(),
             'lastActiveAt': FieldValue.serverTimestamp(),
           });
@@ -426,6 +430,7 @@ class RoomSessionService {
               if (normalizedDisplayName.isNotEmpty)
                 'displayName': normalizedDisplayName,
               if (normalizedPhotoUrl.isNotEmpty) 'photoUrl': normalizedPhotoUrl,
+              if (isTestAccount) 'isTestAccount': true,
             },
             SetOptions(merge: true));
 

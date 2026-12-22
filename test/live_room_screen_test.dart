@@ -255,6 +255,45 @@ void main() {
     expect(merged.single.displayName, 'Peer');
   });
 
+  test('automated test identities are excluded from the live roster', () {
+    final now = DateTime(2026, 1, 1);
+    final merged = mergeLiveRoomRemoteCameraParticipants(
+      participants: [
+        RoomParticipantModel(
+          userId: 'test-user',
+          role: 'audience',
+          displayName: 'mixvy-e2e-run-w0',
+          joinedAt: now,
+          lastActiveAt: now,
+        ),
+        RoomParticipantModel(
+          userId: 'real-user',
+          role: 'audience',
+          displayName: 'Curve',
+          joinedAt: now,
+          lastActiveAt: now,
+        ),
+      ],
+      remoteCameraUserIds: {'test-user', 'real-user', 'remote-test'},
+      sessionDisplayNames: const {'remote-test': 'mixvy-e2e-run-w1'},
+      now: now,
+    );
+
+    expect(merged.map((participant) => participant.userId), ['real-user']);
+  });
+
+  test('room announcement measures and clips text inside padded bounds', () {
+    final source = File(
+      'lib/features/room/presentation/live_room_screen.dart',
+    ).readAsStringSync();
+
+    expect(source, contains('TextPainter('));
+    expect(source, contains('clipBehavior: Clip.hardEdge'));
+    expect(source,
+        contains('padding: const EdgeInsets.symmetric(horizontal: 12)'));
+    expect(source, contains('final end = -textWidth - 12'));
+  });
+
   testWidgets('desktop controls and all camera presets fit without scrolling', (
     WidgetTester tester,
   ) async {

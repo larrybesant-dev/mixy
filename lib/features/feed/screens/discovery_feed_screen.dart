@@ -184,23 +184,28 @@ class _DiscoveryFeedScreenState extends ConsumerState<DiscoveryFeedScreen> {
                   decoration: const BoxDecoration(
                     border: Border(bottom: BorderSide(color: _npGhost)),
                   ),
-                  child: TabBar(
-                    labelColor: _npPrimary,
-                    unselectedLabelColor: _npOnVariant,
-                    indicatorColor: _npPrimary,
-                    indicatorWeight: 2,
-                    labelStyle: GoogleFonts.raleway(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: TabBar(
+                        labelColor: _npPrimary,
+                        unselectedLabelColor: _npOnVariant,
+                        indicatorColor: _npPrimary,
+                        indicatorWeight: 2,
+                        labelStyle: GoogleFonts.raleway(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
+                        unselectedLabelStyle: GoogleFonts.raleway(
+                          fontWeight: FontWeight.w400,
+                          fontSize: 14,
+                        ),
+                        tabs: const [
+                          Tab(text: 'Discover'),
+                          Tab(text: 'Following'),
+                        ],
+                      ),
                     ),
-                    unselectedLabelStyle: GoogleFonts.raleway(
-                      fontWeight: FontWeight.w400,
-                      fontSize: 14,
-                    ),
-                    tabs: const [
-                      Tab(text: 'Discover'),
-                      Tab(text: 'Following'),
-                    ],
                   ),
                 ),
               ),
@@ -2264,6 +2269,20 @@ class _FollowFeedActionButton extends StatelessWidget {
   }
 }
 
+@visibleForTesting
+IconData liveNowCategoryIcon(String? category) {
+  return switch (category?.trim().toLowerCase()) {
+    'music' || 'dance' => Icons.music_note_rounded,
+    'gaming' || 'games' => Icons.sports_esports_rounded,
+    'dating' => Icons.favorite_rounded,
+    'tech' || 'tech talk' => Icons.computer_rounded,
+    'art' || 'art & design' => Icons.palette_rounded,
+    'wellness' => Icons.self_improvement_rounded,
+    'education' => Icons.school_rounded,
+    _ => Icons.mic_rounded,
+  };
+}
+
 // ── Live Now bubble (avatar ring + name) ──────────────────────────────────────
 class _LiveNowBubble extends ConsumerWidget {
   const _LiveNowBubble({
@@ -2279,21 +2298,10 @@ class _LiveNowBubble extends ConsumerWidget {
   /// When > 0, a gold "👥 N" badge is shown on the avatar ring.
   final int friendCount;
 
-  static const Map<String, IconData> _categoryIcons = {
-    'music': Icons.music_note_rounded,
-    'gaming': Icons.sports_esports_rounded,
-    'dating': Icons.favorite_rounded,
-    'talk': Icons.chat_bubble_rounded,
-    'tech': Icons.computer_rounded,
-    'art': Icons.palette_rounded,
-    'dance': Icons.directions_run_rounded,
-  };
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final avatarAsync = ref.watch(_hostAvatarProvider(room.hostId));
-    final categoryIcon =
-        _categoryIcons[room.category?.toLowerCase()] ?? Icons.podcasts_rounded;
+    final categoryIcon = liveNowCategoryIcon(room.category);
     final memberCount = room.memberCount > 0
         ? room.memberCount
         : room.stageUserIds.length + room.audienceUserIds.length;
@@ -2530,7 +2538,7 @@ class _LiveStateBar extends StatelessWidget {
               ],
             ),
           ),
-          if (clusterUids.isNotEmpty) ...[
+          if (activeListenerCount > 0 && clusterUids.isNotEmpty) ...[
             const SizedBox(width: 10),
             RoomAvatarStack(
               uids: clusterUids,

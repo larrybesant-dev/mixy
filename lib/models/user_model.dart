@@ -37,6 +37,7 @@ class UserModel {
   final String? profileMusicTitle;
   final String? statusMessage;
   final String messengerStatus;
+  final bool isTestAccount;
 
   UserModel({
     required this.id,
@@ -73,6 +74,7 @@ class UserModel {
     this.profileMusicTitle,
     this.statusMessage,
     this.messengerStatus = 'online',
+    this.isTestAccount = false,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) => UserModel(
@@ -126,6 +128,10 @@ class UserModel {
     messengerStatus: _stringOrEmpty(
       json['messengerStatus'],
       fallback: 'online',
+    ),
+    isTestAccount: _boolOr(
+      json['isTestAccount'] ?? json['testAccount'],
+      fallback: false,
     ),
   );
 
@@ -256,6 +262,7 @@ class UserModel {
     'profileMusicTitle': profileMusicTitle,
     'statusMessage': statusMessage,
     'messengerStatus': messengerStatus,
+    if (isTestAccount) 'isTestAccount': true,
   };
 
   factory UserModel.fromFirestore(DocumentSnapshot doc) {

@@ -78,6 +78,38 @@ void main() {
       );
     });
 
+    test('test accounts join without changing public room counts', () async {
+      final firestore = FakeFirebaseFirestore();
+      final service = _service(firestore);
+      final roomRef = firestore.collection('rooms').doc('room-test');
+      await roomRef.set({
+        'hostId': 'host-1',
+        'ownerId': 'host-1',
+        'isAdult': false,
+        'isLocked': false,
+        'stageUserIds': <String>[],
+        'audienceUserIds': <String>['listener-1'],
+        'participantAvatarUrlsById': <String, String>{},
+        'memberCount': 1,
+      });
+
+      final result = await service.joinRoom(
+        roomId: 'room-test',
+        userId: 'test-user',
+        displayName: 'mixvy-e2e-1791928615594-ea8f39-w0',
+        isTestAccount: true,
+      );
+
+      expect(result.isSuccess, isTrue);
+      final room = (await roomRef.get()).data()!;
+      expect(room['audienceUserIds'], <String>['listener-1']);
+      expect(room['memberCount'], 1);
+      final participant =
+          await roomRef.collection('participants').doc('test-user').get();
+      expect(participant.data()?['isTestAccount'], isTrue);
+      expect(room['participantAvatarUrlsById'], isEmpty);
+    });
+
     test('multiple leaves preserve a normalized empty population', () async {
       final firestore = FakeFirebaseFirestore();
       final firstService = _service(firestore);

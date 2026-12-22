@@ -26,10 +26,12 @@ export 'controllers/room_state.dart'
 import '../../core/events/app_event.dart';
 import '../../core/events/app_event_bus.dart';
 import '../../core/firestore/firestore_error_utils.dart';
+import '../../core/testing/test_identity.dart';
 import '../../core/services/feature_gate_service.dart';
 import '../../core/telemetry/app_telemetry.dart';
 import '../../models/mic_access_request_model.dart';
 import '../../models/room_participant_model.dart';
+import '../../presentation/providers/user_provider.dart';
 import '../../services/session_persistence_service.dart';
 import 'controllers/room_state.dart';
 import 'models/room_theme_model.dart';
@@ -1303,6 +1305,13 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
         debugPrint('LOG: [Web] Profile fetch failed during join: $e');
       }
     }
+    final profile = ref.read(userProvider);
+    final isTestAccount = isAutomatedTestIdentity(
+      email: profile?.email,
+      username: profile?.username,
+      displayName: normalizedDisplayName,
+      isTestAccount: profile?.isTestAccount ?? false,
+    );
 
     // Guard: ignore redundant join if already joined/joining for this user
     if (_session.currentUserId == normalizedUserId && (_session.phase == LiveRoomPhase.joined || _session.phase == LiveRoomPhase.joining)) {
@@ -1401,6 +1410,7 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
           userId: normalizedUserId,
           displayName: normalizedDisplayName,
           photoUrl: avatarUrl,
+          isTestAccount: isTestAccount,
           transaction: transaction,
         );
       });

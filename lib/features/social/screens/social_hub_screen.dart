@@ -250,15 +250,32 @@ class _PeopleDiscoveryViewState extends ConsumerState<_PeopleDiscoveryView> {
               fontWeight: FontWeight.w700,
             ),
           ),
-          subtitle: Text(
-            _suggestionSubtitle(user, isOnline: isOnline),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: isOnline == true
-                  ? const Color(0xFF22C55E)
-                  : VelvetNoir.onSurfaceVariant,
-            ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _suggestionSubtitle(user, isOnline: isOnline),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: isOnline == true
+                      ? const Color(0xFF22C55E)
+                      : VelvetNoir.onSurfaceVariant,
+                ),
+              ),
+              if ((user.bio ?? '').trim().isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  user.bio!.trim(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: VelvetNoir.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ],
           ),
           trailing: IconButton.filledTonal(
             tooltip: isSending ? 'Sending request' : 'Add friend',
@@ -344,13 +361,44 @@ class _NoOnlinePeopleMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.only(bottom: 8),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Text(
-          'No one else is online right now.',
-          style: TextStyle(color: VelvetNoir.onSurfaceVariant),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: VelvetNoir.surfaceContainer,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: VelvetNoir.outlineVariant),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final message = const Text(
+              'No real users are online yet. Join a live room and start the conversation.',
+              style: TextStyle(color: VelvetNoir.onSurfaceVariant),
+            );
+            final action = OutlinedButton(
+              onPressed: () => context.go('/rooms'),
+              child: const Text('Browse Live Rooms'),
+            );
+            return Padding(
+              padding: const EdgeInsets.all(12),
+              child: constraints.maxWidth < 520
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        message,
+                        const SizedBox(height: 10),
+                        action,
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: message),
+                        const SizedBox(width: 12),
+                        action,
+                      ],
+                    ),
+            );
+          },
         ),
       ),
     );

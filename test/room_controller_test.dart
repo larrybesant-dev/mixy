@@ -71,6 +71,7 @@ class _FlakyRoomSessionService extends RoomSessionService {
   Future<RoomJoinResult> joinRoom({
     String? displayName,
     String? photoUrl,
+    bool isTestAccount = false,
     required String roomId,
     Transaction? transaction, // Add this line!
     required String userId,
