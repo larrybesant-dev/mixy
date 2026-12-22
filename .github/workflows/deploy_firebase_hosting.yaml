@@ -104,7 +104,7 @@ jobs:
         run: flutter pub get
 
       - name: Build Web
-        run: flutter build web --release --no-pub --base-href "/"
+        run: flutter build web --release --no-pub --base-href "/" --dart-define=APP_VERSION=${{ github.sha }}
 
       - name: Deploy to Firebase Hosting Staging Channel
         run: |
@@ -155,7 +155,7 @@ jobs:
         # --release: Production mode for size/performance optimization
         # --no-pub: Skip dependency resolution (already done above, saves time)
         # --base-href "/": Ensure app loads from root path
-        run: flutter build web --release --no-pub --base-href "/"
+        run: flutter build web --release --no-pub --base-href "/" --dart-define=APP_VERSION=${{ github.sha }}
 
       - name: Deploy to Firebase Hosting
         run: |
