@@ -62,6 +62,71 @@ describe("Stripe environment guard", () => {
   });
 });
 
+describe("function scaling caps", () => {
+  it("applies the default cap to callables and Firestore triggers", () => {
+    assert.equal(paymentFunctions.recordOperationalSignal.__endpoint.maxInstances, 2);
+    assert.equal(paymentFunctions.recordOperationalSignal.__endpoint.minInstances, 0);
+    assert.equal(paymentFunctions.sendPushForNotification.__endpoint.maxInstances, 2);
+    assert.equal(paymentFunctions.sendPushForNotification.__endpoint.minInstances, 0);
+  });
+
+  it("caps cost-sensitive and RTC callables", () => {
+    const costSensitiveNames = [
+      "createPaymentIntent",
+      "recordStripePaymentSuccess",
+      "sendCoinTransfer",
+      "requestCoinTransfer",
+      "generateReferralCode",
+      "redeemReferralCode",
+      "sendRoomGift",
+      "sendDirectGift",
+      "getStripeConnectStatus",
+      "createStripeConnectOnboardingLink",
+      "createStripeConnectDashboardLink",
+      "listCreatorSubscriptionMarketplace",
+      "getCreatorSubscriptionOverview",
+      "saveCreatorSubscriptionOffer",
+      "createCreatorSubscriptionCheckout",
+      "changeCreatorSubscriptionTier",
+      "cancelCreatorSubscription",
+      "requestRefund",
+      "createCheckoutSession",
+      "createCheckoutSessionCallable",
+      "adminSetEntitlement",
+      "claimDailyCheckin",
+      "reconcileCreatorSubscriptions",
+      "retryFailedStripeWebhooks",
+    ];
+    for (const name of costSensitiveNames) {
+      assert.equal(paymentFunctions[name].__endpoint.maxInstances, 1, name);
+      assert.equal(paymentFunctions[name].__endpoint.minInstances, 0, name);
+    }
+
+    for (const name of ["generateAgoraToken", "generateTurnCredentials"]) {
+      assert.equal(paymentFunctions[name].__endpoint.maxInstances, 3, name);
+      assert.equal(paymentFunctions[name].__endpoint.minInstances, 0, name);
+    }
+  });
+
+  it("caps scheduled jobs at one instance", () => {
+    assert.equal(
+        paymentFunctions.cleanupExpiredSpeedDatingSessions.__endpoint.maxInstances,
+        1,
+    );
+    assert.equal(paymentFunctions.cleanupExpiredStories.__endpoint.maxInstances, 1);
+    assert.equal(paymentFunctions.cleanupExpiredMessages.__endpoint.maxInstances, 1);
+  });
+
+  it("caps the Gen 1 Stripe webhook and binds both Stripe secrets", () => {
+    assert.equal(paymentFunctions.stripeWebhook.__trigger.minInstances, 0);
+    assert.equal(paymentFunctions.stripeWebhook.__trigger.maxInstances, 2);
+    assert.deepEqual(
+        paymentFunctions.stripeWebhook.__trigger.secrets,
+        ["STRIPE_SECRET", "STRIPE_WEBHOOK_SECRET"],
+    );
+  });
+});
+
 function makeRequest(data, authUid = "user-1") {
   return {
     data,
@@ -1272,6 +1337,7 @@ describe("Creator subscriptions", () => {
     const result = await retryFailedStripeWebhooksHandler({
       firestore,
       stripeClient,
+      liveStripeEnabled: true,
     });
     assert.deepEqual(result, {processed: 1, recovered: 1, failed: 0});
     const failure = await firestore.collection("stripe_webhook_failures")
@@ -1280,6 +1346,25 @@ describe("Creator subscriptions", () => {
     const subscription = await firestore.collection("creator_subscriptions")
         .doc("subscriber-retry_creator-retry").get();
     assert.equal(subscription.data().tierId, "bronze");
+  });
+
+  it("skips webhook retries before constructing Stripe when live mode is disabled", async () => {
+    const result = await retryFailedStripeWebhooksHandler({
+      liveStripeEnabled: false,
+      get firestore() {
+        throw new Error("Firestore must not be accessed");
+      },
+      get stripeClient() {
+        throw new Error("Stripe must not be constructed");
+      },
+    });
+
+    assert.deepEqual(result, {
+      processed: 0,
+      recovered: 0,
+      failed: 0,
+      skipped: true,
+    });
   });
 
   it("rejects self-subscription and duplicate active subscriptions", async () => {
@@ -1827,6 +1912,7 @@ describe("Creator subscriptions", () => {
     const result = await reconcileCreatorSubscriptionsHandler({
       firestore,
       stripeClient,
+      liveStripeEnabled: true,
     });
     assert.deepEqual(result, {checked: 2, updated: 1, failed: 1});
     assert.deepEqual(retrieved.sort(), ["sub_drift", "sub_failed"]);
@@ -1840,15 +1926,21 @@ describe("Creator subscriptions", () => {
   });
 
   it("skips reconciliation without erroring when a live Stripe key is not enabled", async () => {
-    const previousKey = process.env.STRIPE_SECRET;
-    process.env.STRIPE_SECRET = "sk_live_example_not_used";
-    try {
-      const firestore = createFirestoreDouble();
-      const result = await reconcileCreatorSubscriptionsHandler({firestore});
-      assert.deepEqual(result, {checked: 0, updated: 0, failed: 0, skipped: true});
-    } finally {
-      if (previousKey === undefined) delete process.env.STRIPE_SECRET;
-      else process.env.STRIPE_SECRET = previousKey;
-    }
+    const result = await reconcileCreatorSubscriptionsHandler({
+      liveStripeEnabled: false,
+      get firestore() {
+        throw new Error("Firestore must not be accessed");
+      },
+      get stripeClient() {
+        throw new Error("Stripe must not be constructed");
+      },
+    });
+
+    assert.deepEqual(result, {
+      checked: 0,
+      updated: 0,
+      failed: 0,
+      skipped: true,
+    });
   });
 });
