@@ -21,6 +21,10 @@ void main() {
   late FakeFirebaseFirestore firestore;
   late MockStreamLifecycleManager lifecycleManager;
 
+  setUpAll(() {
+    registerFallbackValue(RTCSessionDescription('', 'offer'));
+  });
+
   setUp(() {
     firestore = FakeFirebaseFirestore();
     lifecycleManager = MockStreamLifecycleManager();
@@ -32,6 +36,41 @@ void main() {
   });
 
   group('WebRtcRoomService', () {
+    test('resolves simultaneous offer glare with deterministic peer roles',
+        () async {
+      final politePeerConnection = MockRTCPeerConnection();
+      final impolitePeerConnection = MockRTCPeerConnection();
+      when(() => politePeerConnection.signalingState).thenReturn(
+        RTCSignalingState.RTCSignalingStateHaveLocalOffer,
+      );
+      when(() => impolitePeerConnection.signalingState).thenReturn(
+        RTCSignalingState.RTCSignalingStateHaveLocalOffer,
+      );
+      when(() => politePeerConnection.setLocalDescription(any()))
+          .thenAnswer((_) async {});
+
+      final politeResolution = await resolveOfferCollision(
+        peerConnection: politePeerConnection,
+        localUserId: 'alice',
+        remotePeerId: 'debo',
+      );
+      final impoliteResolution = await resolveOfferCollision(
+        peerConnection: impolitePeerConnection,
+        localUserId: 'debo',
+        remotePeerId: 'alice',
+      );
+
+      expect(politeResolution, OfferCollisionResolution.rolledBack);
+      final rollback = verify(
+        () => politePeerConnection.setLocalDescription(captureAny()),
+      ).captured.single as RTCSessionDescription;
+      expect(rollback.type, 'rollback');
+      expect(rollback.sdp, isNull);
+
+      expect(impoliteResolution, OfferCollisionResolution.ignored);
+      verifyNever(() => impolitePeerConnection.setLocalDescription(any()));
+    });
+
     test('only treats active unmuted video tracks as renderable', () {
       final stream = MockMediaStream();
       final track = MockMediaStreamTrack();

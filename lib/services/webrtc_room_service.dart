@@ -25,6 +25,33 @@ bool hasRenderableVideoTrack(MediaStream? stream) {
 
 typedef TurnIceServerLoader = Future<List<Map<String, dynamic>>> Function();
 
+enum OfferCollisionResolution {
+  accept,
+  rolledBack,
+  ignored,
+}
+
+@visibleForTesting
+Future<OfferCollisionResolution> resolveOfferCollision({
+  required RTCPeerConnection peerConnection,
+  required String localUserId,
+  required String remotePeerId,
+}) async {
+  final signalingState = peerConnection.signalingState;
+  if (signalingState == null ||
+      signalingState == RTCSignalingState.RTCSignalingStateStable) {
+    return OfferCollisionResolution.accept;
+  }
+
+  final isPolite = localUserId.compareTo(remotePeerId) < 0;
+  if (!isPolite) return OfferCollisionResolution.ignored;
+
+  await peerConnection.setLocalDescription(
+    RTCSessionDescription(null, 'rollback'),
+  );
+  return OfferCollisionResolution.rolledBack;
+}
+
 /// WebRtcRoomService
 ///
 /// The production-hardened engine for MixVy's real-time communication.
@@ -1100,34 +1127,23 @@ class WebRtcRoomService extends RtcRoomService
 
     _latencyTracker.recordRemoteDescriptionReceived(peerId, type);
 
-    // Offers are accepted whenever the connection is stable, so either side can
-    // renegotiate (e.g. a camera turned on after the initial answer was sent).
+    // The lexicographically smaller user ID is the polite peer. During glare,
+    // only that peer rolls back; the impolite peer keeps its local offer.
     if (type == 'offer') {
-      final signalingState = pc.signalingState;
-      if (signalingState != null &&
-          signalingState != RTCSignalingState.RTCSignalingStateStable) {
-        final shouldYieldToPeer = _localUserId.compareTo(peerId) > 0 &&
-            signalingState == RTCSignalingState.RTCSignalingStateHaveLocalOffer;
-        if (!shouldYieldToPeer) {
-          if (_localUserId.compareTo(peerId) > 0) {
-            _log(
-                'Offer arrived in stale state $signalingState. Resetting peer $peerId.');
-            unawaited(Future<void>.delayed(
-              const Duration(milliseconds: 100),
-              () async {
-                await _cleanupPeer(peerId);
-                await _setupPC(peerId, roomId, false);
-              },
-            ));
-            throw StateError(
-                'Peer reset required for offer in $signalingState');
-          }
-          _log(
-              '⚠️ Ignoring offer while signaling state is $signalingState (peerId=$peerId)');
-          return;
-        }
-        _log('Offer collision with $peerId. Rolling back local offer.');
-        await pc.setLocalDescription(RTCSessionDescription(null, 'rollback'));
+      final collisionResolution = await resolveOfferCollision(
+        peerConnection: pc,
+        localUserId: _localUserId,
+        remotePeerId: peerId,
+      );
+      if (collisionResolution == OfferCollisionResolution.ignored) {
+        _log(
+          'Ignoring colliding offer from $peerId as the impolite peer '
+          '(signalingState=${pc.signalingState}).',
+        );
+        return;
+      }
+      if (collisionResolution == OfferCollisionResolution.rolledBack) {
+        _log('Offer collision with $peerId. Rolled back as the polite peer.');
       }
       await pc.setRemoteDescription(RTCSessionDescription(sdp, type));
       _latencyTracker.recordRemoteDescriptionApplied(peerId);
