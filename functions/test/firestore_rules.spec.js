@@ -2360,4 +2360,72 @@ describe("firestore rules", () => {
       doc(ownerDb, "roles", "admins", "members", "user-1"),
     ));
   });
+
+  it("scopes wallet ledger and referral reads while keeping writes server-only", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "wallet_ledger", "ledger-1"), {
+        userId: "user-1",
+        amount: 10,
+        type: "daily_checkin_reward",
+      });
+      await setDoc(doc(db, "referral_codes", "MIXVY123"), {
+        ownerUserId: "user-1",
+        isActive: true,
+      });
+      await setDoc(doc(db, "referrals", "user-2"), {
+        referrerUserId: "user-1",
+        referredUserId: "user-2",
+        participantIds: ["user-1", "user-2"],
+      });
+      await setDoc(doc(db, "referral_earnings", "earning-1"), {
+        beneficiaryUserId: "user-1",
+        amount: 5,
+      });
+    });
+
+    const ownerDb = testEnv.authenticatedContext("user-1").firestore();
+    const referredDb = testEnv.authenticatedContext("user-2").firestore();
+    const outsiderDb = testEnv.authenticatedContext("outsider").firestore();
+
+    await assertSucceeds(getDoc(doc(ownerDb, "wallet_ledger", "ledger-1")));
+    await assertFails(getDoc(doc(outsiderDb, "wallet_ledger", "ledger-1")));
+    await assertSucceeds(getDocs(query(
+      collection(ownerDb, "referral_codes"),
+      where("ownerUserId", "==", "user-1"),
+    )));
+    await assertFails(getDoc(doc(outsiderDb, "referral_codes", "MIXVY123")));
+    await assertSucceeds(getDocs(query(
+      collection(ownerDb, "referrals"),
+      where("referrerUserId", "==", "user-1"),
+    )));
+    await assertSucceeds(getDoc(doc(referredDb, "referrals", "user-2")));
+    await assertFails(getDoc(doc(outsiderDb, "referrals", "user-2")));
+    await assertSucceeds(getDocs(query(
+      collection(ownerDb, "referral_earnings"),
+      where("beneficiaryUserId", "==", "user-1"),
+    )));
+    await assertFails(getDoc(
+      doc(outsiderDb, "referral_earnings", "earning-1"),
+    ));
+
+    const serverOnlyDocs = [
+      ["wallet_ledger", "forged-ledger", {userId: "user-1", amount: 1000}],
+      ["referral_codes", "FORGED", {ownerUserId: "user-1"}],
+      ["referrals", "forged-referral", {
+        referrerUserId: "user-1",
+        referredUserId: "user-2",
+      }],
+      ["referral_earnings", "forged-earning", {
+        beneficiaryUserId: "user-1",
+        amount: 1000,
+      }],
+    ];
+    for (const [collectionName, documentId, data] of serverOnlyDocs) {
+      await assertFails(setDoc(
+        doc(ownerDb, collectionName, documentId),
+        data,
+      ));
+    }
+  });
 });

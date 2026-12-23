@@ -91,34 +91,3 @@ final freeGiftAllowanceProvider = StreamProvider<FreeGiftAllowance>((ref) {
     )),
   );
 });
-
-/// Decrement allowance after successful gift send (client-side).
-/// The Cloud Function will also validate and update server-side.
-final useGiftAllowanceFunction = FutureProvider.autoDispose<void>((ref) async {
-  final authState = ref.watch(authStateProvider);
-  final firestore = ref.watch(firestoreProvider);
-  final user = authState.whenData((u) => u).value;
-
-  if (user == null) return;
-
-  await firestore
-      .collection('users')
-      .doc(user.uid)
-      .collection('gift_tracking')
-      .doc('allowance')
-      .update({
-    'remainingToday': FieldValue.increment(-1),
-    'lastReset': FieldValue.serverTimestamp(),
-  }).catchError((_) {
-    // Document doesn't exist, create it
-    return firestore
-        .collection('users')
-        .doc(user.uid)
-        .collection('gift_tracking')
-        .doc('allowance')
-        .set({
-      'remainingToday': dailyFreeGiftLimit - 1,
-      'lastReset': FieldValue.serverTimestamp(),
-    });
-  });
-});

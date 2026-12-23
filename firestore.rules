@@ -1522,6 +1522,45 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    match /wallet_ledger/{entryId} {
+      allow read: if signedIn()
+        && (
+          resource.data.userId == uid()
+          || isAdmin()
+        );
+      allow create, update, delete: if false;
+    }
+
+    match /referral_codes/{codeId} {
+      allow read: if signedIn()
+        && (
+          resource.data.ownerUserId == uid()
+          || isAdmin()
+        );
+      allow create, update, delete: if false;
+    }
+
+    match /referrals/{referralId} {
+      allow read: if signedIn()
+        && (
+          (resource.data.participantIds is list
+            && resource.data.participantIds.hasAny([uid()]))
+          || resource.data.referrerUserId == uid()
+          || resource.data.referredUserId == uid()
+          || isAdmin()
+        );
+      allow create, update, delete: if false;
+    }
+
+    match /referral_earnings/{earningId} {
+      allow read: if signedIn()
+        && (
+          resource.data.beneficiaryUserId == uid()
+          || isAdmin()
+        );
+      allow create, update, delete: if false;
+    }
+
     match /transactions/{transactionId} {
       allow read: if signedIn()
         && (

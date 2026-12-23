@@ -17,6 +17,8 @@ const {
   createStripeConnectDashboardLinkHandler,
   generateAgoraTokenHandler,
   sendRoomGiftHandler,
+  sendDirectGiftHandler,
+  requestCashOutHandler,
   requestRefundHandler,
   cleanupDeletedUserData,
   createCheckoutSessionHandler,
@@ -90,6 +92,7 @@ describe("function scaling caps", () => {
       "changeCreatorSubscriptionTier",
       "cancelCreatorSubscription",
       "requestRefund",
+      "requestCashOut",
       "createCheckoutSession",
       "createCheckoutSessionCallable",
       "adminSetEntitlement",
@@ -226,8 +229,10 @@ function createFirestoreDouble(initialUsers = {}) {
   const stripeOperationFailures = new Map();
   const entitlementEvents = new Map();
   const refundRequests = new Map();
+  const cashOutRequests = new Map();
   const referralCodes = new Map();
   const referrals = new Map();
+  const giftEvents = new Map();
   const rooms = new Map();
   const profilePublic = new Map();
   const preferences = new Map();
@@ -256,8 +261,10 @@ function createFirestoreDouble(initialUsers = {}) {
       case "stripe_operation_failures": return stripeOperationFailures;
       case "entitlement_events": return entitlementEvents;
       case "refund_requests": return refundRequests;
+      case "cash_out_requests": return cashOutRequests;
       case "referral_codes": return referralCodes;
       case "referrals": return referrals;
+      case "gift_events": return giftEvents;
       case "rooms": return rooms;
       case "profile_public": return profilePublic;
       case "preferences": return preferences;
@@ -447,6 +454,16 @@ function createFirestoreDouble(initialUsers = {}) {
             },
           };
         },
+        async get() {
+          const store = storeFor(name);
+          const docs = [...store.entries()].map(([documentId, data]) => ({
+            id: documentId,
+            exists: true,
+            ref: createDocRef(name, documentId),
+            data: () => ({...data}),
+          }));
+          return {empty: docs.length === 0, docs, size: docs.length};
+        },
       };
     },
     async runTransaction(worker) {
@@ -548,6 +565,238 @@ describe("grabMicHandler", () => {
         }, "user-1"), {firestore}),
         (error) => error && error.code === "permission-denied",
     );
+  });
+});
+
+describe("canonical wallet mutations", () => {
+  it("uses wallet balance over stale user fields and rejects missing recipients", async () => {
+    const firestore = createFirestoreDouble({
+      "sender": {uid: "sender", balance: 100, coinBalance: 100},
+      "receiver": {uid: "receiver", balance: 2, coinBalance: 2},
+    });
+    await firestore.collection("wallets").doc("sender").set({
+      userId: "sender",
+      coinBalance: 7,
+    });
+    await firestore.collection("wallets").doc("receiver").set({
+      userId: "receiver",
+      coinBalance: 3,
+    });
+
+    await sendCoinTransferHandler(makeRequest({
+      receiverId: "receiver",
+      amount: 5,
+      idempotencyKey: "wallet-authority-1",
+    }, "sender"), {firestore});
+
+    const senderWallet = await firestore.collection("wallets").doc("sender").get();
+    const senderUser = await firestore.collection("users").doc("sender").get();
+    const receiverWallet = await firestore.collection("wallets").doc("receiver").get();
+    const ledger = await firestore.collection("wallet_ledger").get();
+    assert.equal(senderWallet.data().coinBalance, 2);
+    assert.equal(senderUser.data().coinBalance, 2);
+    assert.equal(receiverWallet.data().coinBalance, 8);
+    assert.equal(ledger.size, 2);
+
+    await assert.rejects(
+        sendCoinTransferHandler(makeRequest({
+          receiverId: "missing",
+          amount: 1,
+          idempotencyKey: "missing-recipient-1",
+        }, "sender"), {firestore}),
+        (error) => error?.code === "not-found",
+    );
+    const missingUser = await firestore.collection("users").doc("missing").get();
+    const missingWallet = await firestore.collection("wallets").doc("missing").get();
+    assert.equal(missingUser.exists, false);
+    assert.equal(missingWallet.exists, false);
+  });
+
+  it("credits daily check-in through one canonical ledger entry", async () => {
+    const firestore = createFirestoreDouble({
+      "user-1": {uid: "user-1", balance: 5, coinBalance: 5},
+    });
+
+    const result = await claimDailyCheckinHandler(
+        makeRequest({}, "user-1"),
+        {firestore, now: new Date("2026-12-23T12:00:00.000Z")},
+    );
+
+    const wallet = await firestore.collection("wallets").doc("user-1").get();
+    const user = await firestore.collection("users").doc("user-1").get();
+    const ledger = await firestore.collection("wallet_ledger").get();
+    assert.deepEqual(result, {reward: 10, streak: 1});
+    assert.equal(wallet.data().coinBalance, 15);
+    assert.equal(user.data().coinBalance, 15);
+    assert.equal(ledger.size, 1);
+    assert.equal(ledger.docs[0].data().type, "daily_checkin_reward");
+  });
+});
+
+describe("requestCashOutHandler", () => {
+  it("creates a pending request after reserving pending and processing amounts", async () => {
+    const firestore = createFirestoreDouble();
+    await firestore.collection("wallets").doc("user-1").set({
+      userId: "user-1",
+      cashBalance: 100,
+    });
+    await firestore.collection("cash_out_requests").doc("pending-1").set({
+      userId: "user-1",
+      amount: 20,
+      status: "pending",
+    });
+    await firestore.collection("cash_out_requests").doc("processing-1").set({
+      userId: "user-1",
+      amount: 10,
+      status: "processing",
+    });
+
+    const result = await requestCashOutHandler(
+        makeRequest({amount: 50}, "user-1"),
+        {firestore},
+    );
+    const request = await firestore
+        .collection("cash_out_requests")
+        .doc(result.requestId)
+        .get();
+
+    assert.equal(result.status, "pending");
+    assert.equal(request.data().userId, "user-1");
+    assert.equal(request.data().amount, 50);
+    assert.equal(request.data().status, "pending");
+  });
+
+  it("rejects requests above the unreserved cash balance", async () => {
+    const firestore = createFirestoreDouble();
+    await firestore.collection("wallets").doc("user-1").set({
+      userId: "user-1",
+      cashBalance: 50,
+    });
+    await firestore.collection("cash_out_requests").doc("processing-1").set({
+      userId: "user-1",
+      amount: 30,
+      status: "processing",
+    });
+
+    await assert.rejects(
+        requestCashOutHandler(
+            makeRequest({amount: 25}, "user-1"),
+            {firestore},
+        ),
+        (error) => error?.code === "failed-precondition",
+    );
+    const requests = await firestore.collection("cash_out_requests").get();
+    assert.equal(requests.size, 1);
+  });
+});
+
+describe("referral and gift idempotency", () => {
+  it("creates one deterministic referral for replayed redemption", async () => {
+    const firestore = createFirestoreDouble();
+    await firestore.collection("referral_codes").doc("MIXVY123").set({
+      ownerUserId: "referrer",
+      isActive: true,
+    });
+
+    const first = await redeemReferralCodeHandler(
+        makeRequest({code: "mixvy123"}, "referred"),
+        {firestore},
+    );
+    const replay = await redeemReferralCodeHandler(
+        makeRequest({code: "mixvy123"}, "referred"),
+        {firestore},
+    );
+    const referrals = await firestore.collection("referrals").get();
+
+    assert.deepEqual(first, {redeemed: true, referralId: "referred"});
+    assert.deepEqual(replay, {redeemed: false, reason: "already-redeemed"});
+    assert.equal(referrals.size, 1);
+    assert.deepEqual(
+        referrals.docs[0].data().participantIds,
+        ["referrer", "referred"],
+    );
+  });
+
+  it("replays room gifts without charging or crediting twice", async () => {
+    const firestore = createFirestoreDouble({
+      "sender": {uid: "sender", balance: 100, coinBalance: 100},
+      "receiver": {uid: "receiver", balance: 10, coinBalance: 10},
+    });
+    await firestore.collection("rooms").doc("room-1").set({isLive: true});
+    await firestore
+        .collection("rooms")
+        .doc("room-1")
+        .collection("participants")
+        .doc("sender")
+        .set({userId: "sender", role: "audience"});
+    await firestore
+        .collection("users")
+        .doc("sender")
+        .collection("gift_tracking")
+        .doc("allowance")
+        .set({
+          remainingToday: 0,
+          lastReset: {toDate: () => new Date()},
+        });
+
+    const request = makeRequest({
+      roomId: "room-1",
+      receiverId: "receiver",
+      giftId: "heart",
+      coinCost: 20,
+      idempotencyKey: "room-gift-intent-1",
+    }, "sender");
+    const first = await sendRoomGiftHandler(request, {firestore});
+    const replay = await sendRoomGiftHandler(request, {firestore});
+
+    const senderWallet = await firestore.collection("wallets").doc("sender").get();
+    const receiverWallet = await firestore.collection("wallets").doc("receiver").get();
+    const giftEvents = await firestore
+        .collection("rooms")
+        .doc("room-1")
+        .collection("gift_events")
+        .get();
+    const ledger = await firestore.collection("wallet_ledger").get();
+    assert.equal(first.deduplicated, false);
+    assert.equal(replay.giftEventId, first.giftEventId);
+    assert.equal(replay.deduplicated, true);
+    assert.equal(senderWallet.data().coinBalance, 80);
+    assert.equal(receiverWallet.data().coinBalance, 27);
+    assert.equal(giftEvents.size, 1);
+    assert.equal(ledger.size, 2);
+  });
+
+  it("requires and deduplicates caller keys for direct gifts", async () => {
+    const firestore = createFirestoreDouble({
+      "sender": {uid: "sender", balance: 50, coinBalance: 50},
+      "receiver": {uid: "receiver", balance: 0, coinBalance: 0},
+    });
+
+    await assert.rejects(
+        sendDirectGiftHandler(makeRequest({
+          receiverId: "receiver",
+          giftId: "rose",
+          coinCost: 10,
+        }, "sender"), {firestore}),
+        (error) => error?.code === "invalid-argument",
+    );
+
+    const request = makeRequest({
+      receiverId: "receiver",
+      giftId: "rose",
+      coinCost: 10,
+      idempotencyKey: "direct-gift-intent-1",
+    }, "sender");
+    const first = await sendDirectGiftHandler(request, {firestore});
+    const replay = await sendDirectGiftHandler(request, {firestore});
+    const senderWallet = await firestore.collection("wallets").doc("sender").get();
+    const receiverWallet = await firestore.collection("wallets").doc("receiver").get();
+
+    assert.equal(first.deduplicated, false);
+    assert.equal(replay.giftEventId, first.giftEventId);
+    assert.equal(replay.deduplicated, true);
+    assert.equal(senderWallet.data().coinBalance, 40);
+    assert.equal(receiverWallet.data().coinBalance, 8);
   });
 });
 

@@ -17,10 +17,10 @@ class CashOutService {
     FirebaseAuth? auth,
     FirebaseFunctions? functions,
     bool cashOutEnabled = kCreatorPayoutsEnabled,
-  }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _auth = auth ?? FirebaseAuth.instance,
-       _functions = functions ?? FirebaseFunctions.instance,
-       _cashOutEnabled = cashOutEnabled;
+  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+        _auth = auth ?? FirebaseAuth.instance,
+        _functions = functions ?? FirebaseFunctions.instance,
+        _cashOutEnabled = cashOutEnabled;
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
@@ -38,22 +38,19 @@ class CashOutService {
         .where('userId', isEqualTo: userId)
         .snapshots()
         .map((snapshot) {
-          final requests =
-              snapshot.docs
-                  .map(
-                    (doc) => CashOutRequestModel.fromJson(doc.id, doc.data()),
-                  )
-                  .toList(growable: false)
-                ..sort(
-                  (a, b) =>
-                      (b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0))
-                          .compareTo(
-                            a.createdAt ??
-                                DateTime.fromMillisecondsSinceEpoch(0),
-                          ),
-                );
-          return requests;
-        });
+      final requests = snapshot.docs
+          .map(
+            (doc) => CashOutRequestModel.fromJson(doc.id, doc.data()),
+          )
+          .toList(growable: false)
+        ..sort(
+          (a, b) =>
+              (b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0)).compareTo(
+            a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0),
+          ),
+        );
+      return requests;
+    });
   }
 
   Future<void> requestCashOut(double amount) async {
@@ -73,42 +70,31 @@ class CashOutService {
     }
 
     // Local Validation Hardening: Check available balance before calling function.
-    // This prevents unnecessary Cloud Function invocations and provides 
+    // This prevents unnecessary Cloud Function invocations and provides
     // immediate feedback.
     final walletDoc = await _firestore.collection('wallets').doc(userId).get();
-    final balance = (walletDoc.data()?['cashBalance'] as num?)?.toDouble() ?? 0.0;
-    
+    final balance =
+        (walletDoc.data()?['cashBalance'] as num?)?.toDouble() ?? 0.0;
+
     // Also account for other pending requests that haven't been deducted yet.
-    final pendingSnapshot = await _firestore
+    final reservedSnapshot = await _firestore
         .collection('cash_out_requests')
         .where('userId', isEqualTo: userId)
-        .where('status', isEqualTo: 'pending')
-        .get();
-    
-    double pendingTotal = 0.0;
-    for (final doc in pendingSnapshot.docs) {
-      pendingTotal += (doc.data()['amount'] as num?)?.toDouble() ?? 0.0;
+        .where('status', whereIn: const ['pending', 'processing']).get();
+
+    double reservedTotal = 0.0;
+    for (final doc in reservedSnapshot.docs) {
+      reservedTotal += (doc.data()['amount'] as num?)?.toDouble() ?? 0.0;
     }
 
-    if (amount > (balance - pendingTotal)) {
+    if (amount > (balance - reservedTotal)) {
       throw Exception(
         'Requested amount ($amount) exceeds available balance '
-        '(${(balance - pendingTotal).toStringAsFixed(2)}).',
+        '(${(balance - reservedTotal).toStringAsFixed(2)}).',
       );
     }
-
-    // Hardening: Optimistically create the pending request record.
-    // The Cloud Function will process this and update status/balances.
-    await _firestore.collection('cash_out_requests').add({
-      'userId': userId,
-      'amount': amount,
-      'status': 'pending',
-      'createdAt': FieldValue.serverTimestamp(),
-    });
 
     final callable = _functions.httpsCallable('requestCashOut');
     await callable.call<Map<String, dynamic>>({'amount': amount});
   }
 }
-
-

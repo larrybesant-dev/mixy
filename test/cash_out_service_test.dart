@@ -13,22 +13,29 @@ class _MockUser extends Mock implements User {}
 class _MockFirebaseFunctions extends Mock implements FirebaseFunctions {}
 
 class _FakeHttpsCallable extends Fake implements HttpsCallable {
+  int callCount = 0;
+  dynamic lastParameters;
+
   @override
   Future<HttpsCallableResult<T>> call<T>([dynamic parameters]) async {
+    callCount += 1;
+    lastParameters = parameters;
     return _FakeHttpsCallableResult<T>() as HttpsCallableResult<T>;
   }
 }
 
-class _FakeHttpsCallableResult<T> extends Fake implements HttpsCallableResult<T> {}
+class _FakeHttpsCallableResult<T> extends Fake
+    implements HttpsCallableResult<T> {}
 
 CashOutService _buildService({
   required FakeFirebaseFirestore firestore,
   String? uid,
   bool cashOutEnabled = true,
+  _FakeHttpsCallable? callable,
 }) {
   final auth = _MockFirebaseAuth();
   final functions = _MockFirebaseFunctions();
-  
+
   if (uid != null) {
     final user = _MockUser();
     when(() => user.uid).thenReturn(uid);
@@ -36,9 +43,11 @@ CashOutService _buildService({
   } else {
     when(() => auth.currentUser).thenReturn(null);
   }
-  
-  when(() => functions.httpsCallable(any())).thenReturn(_FakeHttpsCallable());
-  
+
+  when(
+    () => functions.httpsCallable(any()),
+  ).thenReturn(callable ?? _FakeHttpsCallable());
+
   return CashOutService(
     firestore: firestore,
     auth: auth,
@@ -49,7 +58,8 @@ CashOutService _buildService({
 
 void main() {
   group('CashOutService', () {
-    test('requestCashOut is blocked when beta cash-outs are disabled', () async {
+    test('requestCashOut is blocked when beta cash-outs are disabled',
+        () async {
       final firestore = FakeFirebaseFirestore();
       final service = _buildService(
         firestore: firestore,
@@ -168,36 +178,41 @@ void main() {
     );
 
     test(
-      'requestCashOut saves a pending request when conditions are met',
+      'requestCashOut delegates creation to the callable',
       () async {
         final firestore = FakeFirebaseFirestore();
+        final callable = _FakeHttpsCallable();
         await firestore.collection('wallets').doc('user-1').set({
           'cashBalance': 100.0,
         });
-        final service = _buildService(firestore: firestore, uid: 'user-1');
+        final service = _buildService(
+          firestore: firestore,
+          uid: 'user-1',
+          callable: callable,
+        );
         await service.requestCashOut(30);
         final snapshot = await firestore
             .collection('cash_out_requests')
             .where('userId', isEqualTo: 'user-1')
             .get();
-        expect(snapshot.docs.length, 1);
-        expect(snapshot.docs.first.data()['status'], 'pending');
-        expect(snapshot.docs.first.data()['amount'], 30.0);
+        expect(snapshot.docs, isEmpty);
+        expect(callable.callCount, 1);
+        expect(callable.lastParameters, {'amount': 30.0});
       },
     );
 
     test(
-      'requestCashOut accounts for pending requests when checking available balance',
+      'requestCashOut accounts for reserved requests when checking available balance',
       () async {
         final firestore = FakeFirebaseFirestore();
         await firestore.collection('wallets').doc('user-1').set({
           'cashBalance': 60.0,
         });
-        // Existing pending request of \$40 leaves only \$20 available.
+        // Existing processing request of \$40 leaves only \$20 available.
         await firestore.collection('cash_out_requests').add({
           'userId': 'user-1',
           'amount': 40.0,
-          'status': 'pending',
+          'status': 'processing',
           'createdAt': Timestamp.fromDate(DateTime.now()),
         });
         final service = _buildService(firestore: firestore, uid: 'user-1');

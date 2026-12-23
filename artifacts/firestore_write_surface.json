@@ -15,16 +15,6 @@
       "inferredPath": "(unknown)"
     },
     {
-      "file": "lib/services/cash_out_service.dart",
-      "line": 102,
-      "operation": "add",
-      "collections": [
-        "cash_out_requests",
-        "cash_out_requests"
-      ],
-      "inferredPath": "cash_out_requests/{id}/cash_out_requests/{id}"
-    },
-    {
       "file": "lib/services/connection_health_check.dart",
       "line": 97,
       "operation": "add",
@@ -2447,28 +2437,6 @@
         "gift_tracking"
       ],
       "inferredPath": "users/{id}/gift_tracking/{id}"
-    },
-    {
-      "file": "lib/features/room/providers/free_gift_allowance_provider.dart",
-      "line": 109,
-      "operation": "update",
-      "collections": [
-        "users",
-        "gift_tracking"
-      ],
-      "inferredPath": "users/{id}/gift_tracking/{id}"
-    },
-    {
-      "file": "lib/features/room/providers/free_gift_allowance_provider.dart",
-      "line": 119,
-      "operation": "set",
-      "collections": [
-        "users",
-        "gift_tracking",
-        "users",
-        "gift_tracking"
-      ],
-      "inferredPath": "users/{id}/gift_tracking/{id}/users/{id}/gift_tracking/{id}"
     },
     {
       "file": "lib/features/room/providers/host_controls_provider.dart",

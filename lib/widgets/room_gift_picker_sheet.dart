@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:uuid/uuid.dart';
 
 import '../core/flags/feature_flags.dart';
 import '../features/room/providers/room_gift_provider.dart';
@@ -64,6 +65,7 @@ class _RoomGiftPickerSheetContentState
   RoomGiftItem? _selectedGift;
   String? _selectedRecipientId;
   String? _selectedRecipientName;
+  String? _giftIntentKey;
   bool _sending = false;
   String? _errorMessage;
 
@@ -71,6 +73,7 @@ class _RoomGiftPickerSheetContentState
     final gift = _selectedGift;
     final recipientId = _selectedRecipientId;
     if (gift == null || recipientId == null) return;
+    _giftIntentKey ??= const Uuid().v4();
 
     final currentUser = ref.read(userProvider);
     if (currentUser == null) return;
@@ -103,10 +106,8 @@ class _RoomGiftPickerSheetContentState
         receiverName: _selectedRecipientName ?? '',
         senderName: currentUser.username,
         gift: gift,
+        idempotencyKey: _giftIntentKey!,
       );
-
-      // Decrement allowance (invalidate forces a fresh read; fires in background)
-      ref.invalidate(useGiftAllowanceFunction);
 
       if (mounted) Navigator.of(context).pop();
     } on FirebaseFunctionsException catch (e) {
@@ -194,6 +195,9 @@ class _RoomGiftPickerSheetContentState
                 sessionState: sessionState,
                 selected: _selectedRecipientId,
                 onSelected: (id, name) => setState(() {
+                  if (_selectedRecipientId != id) {
+                    _giftIntentKey = null;
+                  }
                   _selectedRecipientId = id;
                   _selectedRecipientName = name;
                 }),
@@ -222,7 +226,12 @@ class _RoomGiftPickerSheetContentState
                   final item = RoomGiftCatalog.items[i];
                   final isSelected = _selectedGift?.id == item.id;
                   return InkWell(
-                    onTap: () => setState(() => _selectedGift = item),
+                    onTap: () => setState(() {
+                      if (_selectedGift?.id != item.id) {
+                        _giftIntentKey = null;
+                      }
+                      _selectedGift = item;
+                    }),
                     borderRadius: BorderRadius.circular(12),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 150),
