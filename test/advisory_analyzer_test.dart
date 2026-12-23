@@ -14,8 +14,9 @@ void main() {
     expect(
       advisoryAnalyzerExitCode(
         analyzerExitCode: 2,
-        machineOutput:
-            'INFO|LINT|deprecated_member_use|lib/example.dart|1|1|1|message',
+        machineOutput: 'Analyzing...\n'
+            'INFO|LINT|deprecated_member_use|lib/example.dart|1|1|1|message\n'
+            '1 issue found.',
       ),
       0,
     );

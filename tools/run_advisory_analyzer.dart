@@ -7,12 +7,18 @@ int advisoryAnalyzerExitCode({
 }) {
   if (analyzerExitCode == 0) return 0;
 
-  final diagnostics = const LineSplitter()
+  final diagnosticSeverities = const LineSplitter()
       .convert(machineOutput)
       .where((line) => line.trim().isNotEmpty)
+      .map((line) => line.split('|').first)
+      .where((severity) => const {
+            'INFO',
+            'WARNING',
+            'ERROR',
+          }.contains(severity))
       .toList();
-  final containsOnlyInfos = diagnostics.isNotEmpty &&
-      diagnostics.every((line) => line.startsWith('INFO|'));
+  final containsOnlyInfos = diagnosticSeverities.isNotEmpty &&
+      diagnosticSeverities.every((severity) => severity == 'INFO');
 
   if (analyzerExitCode == 2 && containsOnlyInfos) return 0;
   return analyzerExitCode;
