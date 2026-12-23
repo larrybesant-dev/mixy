@@ -2038,14 +2038,14 @@
     },
     {
       "file": "lib/features/profile/profile_screen.dart",
-      "line": 592,
+      "line": 593,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/features/profile/profile_screen.dart",
-      "line": 1423,
+      "line": 1424,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
@@ -3559,14 +3559,14 @@
     },
     {
       "file": "lib/features/stories/widgets/stories_row.dart",
-      "line": 39,
+      "line": 40,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/features/stories/widgets/stories_row.dart",
-      "line": 40,
+      "line": 41,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"

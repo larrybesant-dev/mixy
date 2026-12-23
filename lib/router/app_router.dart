@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mixvy/core/flags/feature_flags.dart';
+import 'package:mixvy/core/routing/app_route_contracts.dart';
 import 'package:mixvy/core/routing/browser_location.dart';
 import 'package:mixvy/core/routing/redirect_logic.dart';
 import 'package:mixvy/core/routing/redirect_trace.dart';
@@ -21,6 +22,7 @@ import 'package:mixvy/features/friends/screens/friends_list_screen.dart';
 import 'package:mixvy/features/messaging/screens/chat_screen.dart';
 import 'package:mixvy/features/messaging/screens/create_group_chat_screen.dart';
 import 'package:mixvy/features/messaging/screens/new_message_screen.dart';
+import 'package:mixvy/features/messaging/screens/whisper_popout_screen.dart';
 import 'package:mixvy/features/bookmarks/screens/bookmarks_screen.dart';
 import 'package:mixvy/features/groups/screens/group_details_screen.dart';
 import 'package:mixvy/features/groups/screens/groups_screen.dart';
@@ -412,7 +414,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               name: 'peopleSearch',
               builder: (context, state) => const SearchScreen()),
           GoRoute(
-              path: 'explore',
+              path: AppRouteSegments.homeExplore,
               name: 'explore',
               builder: (context, state) => const ExploreScreen()),
           GoRoute(
@@ -448,7 +450,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             },
           ),
           GoRoute(
-            path: 'post/:id/comments',
+            path: AppRouteSegments.homePostComments,
             name: 'postComments',
             builder: (context, state) {
               final postId = state.pathParameters['id'] ?? '';
@@ -481,7 +483,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             },
           ),
           GoRoute(
-              path: 'stories/:userId',
+              path: AppRouteSegments.homeStories,
               name: 'storyViewer',
               builder: (context, state) => StoryViewerScreen(
                   userId: state.pathParameters['userId'] ?? '')),
@@ -571,7 +573,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             },
           ),
           GoRoute(
-              path: 'cam',
+              path: AppRouteSegments.roomsCam,
               name: 'camPopout',
               builder: (context, state) => CamPopoutScreen(
                   targetUserId: state.uri.queryParameters['userId'] ?? '')),
@@ -665,7 +667,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               builder: (context, state) =>
                   GroupsScreen(userId: refreshNotifier.authState.uid ?? '')),
           GoRoute(
-            path: 'group/:id',
+            path: AppRouteSegments.profileGroup,
             name: 'groupDetails',
             builder: (context, state) {
               final groupId = state.pathParameters['id'] ?? '';
@@ -683,16 +685,16 @@ final routerProvider = Provider<GoRouter>((ref) {
             },
           ),
           GoRoute(
-              path: 'create-group',
+              path: AppRouteSegments.profileCreateGroup,
               name: 'createGroup',
               builder: (context, state) => CreateGroupScreen(
                   userId: refreshNotifier.authState.uid ?? '')),
           GoRoute(
-              path: 'manage-top-8',
+              path: AppRouteSegments.profileManageTopEight,
               name: 'manageTopEight',
               builder: (context, state) => const TopEightManagementScreen()),
           GoRoute(
-              path: 'pending-requests',
+              path: AppRouteSegments.profilePendingRequests,
               name: 'pendingRequests',
               builder: (context, state) => const PendingRequestsScreen()),
           GoRoute(
@@ -787,6 +789,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           path: '/support',
           name: 'support',
           builder: (context, state) => const SupportScreen()),
+      GoRoute(
+        path: AppRouteLocations.whisper,
+        name: 'whisperPopout',
+        builder: (context, state) => WhisperPopoutScreen(
+          targetUserId: state.uri.queryParameters['userId'] ?? '',
+        ),
+      ),
 
       // After Dark routes
       GoRoute(

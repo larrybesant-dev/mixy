@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mixvy/core/routing/app_route_contracts.dart';
 
 import '../core/providers/firebase_providers.dart';
 import '../core/streams/stream_lifecycle_manager.dart';
@@ -376,7 +377,7 @@ class _UserProfilePopupSheetState
                       return;
                     }
                     Navigator.of(context).pop();
-                    context.go('/cam?userId=$_normalizedUserId');
+                    context.go(AppRouteLocations.cam(_normalizedUserId));
                   },
                 ),
               if (!_isBlocked)

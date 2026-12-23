@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mixvy/core/routing/app_route_contracts.dart';
 import 'package:mixvy/core/providers/session_capabilities_provider.dart';
 import 'package:mixvy/shared/widgets/guest_auth_gate.dart';
 
@@ -40,6 +41,9 @@ class StoriesRow extends ConsumerWidget {
             authorIds.add(s.userId);
             authorData[s.userId] = s;
           }
+
+
+
         }
 
         // Build list: own bubble first, then others
@@ -105,7 +109,7 @@ class _StoryBubble extends StatelessWidget {
           if (!allowed || !context.mounted) return;
           context.go('/home/create-story');
         } else {
-          context.go('/stories/$userId');
+          context.go(AppRouteLocations.story(userId));
         }
       },
       child: Column(
@@ -187,6 +191,3 @@ class _StoryBubble extends StatelessWidget {
     );
   }
 }
-
-
-

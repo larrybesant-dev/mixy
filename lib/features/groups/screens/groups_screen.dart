@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/layout/app_layout.dart';
+import '../../../core/routing/app_route_contracts.dart';
 import '../../../core/theme.dart';
 import '../../../shared/widgets/app_page_scaffold.dart';
 import '../../../shared/widgets/async_state_view.dart';
@@ -42,7 +43,7 @@ class GroupsScreen extends ConsumerWidget {
                 color: VelvetNoir.primary,
               ),
               tooltip: 'Create group',
-              onPressed: () => context.push('/create-groupif (userId != null) userId=$userId'),
+              onPressed: () => context.push(AppRouteLocations.createGroup),
             ),
           ],
         ),
@@ -77,7 +78,8 @@ class GroupsScreen extends ConsumerWidget {
                     ),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(14),
-                      onTap: () => context.push('/group/${group.id}'),
+                      onTap: () =>
+                          context.push(AppRouteLocations.group(group.id)),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
@@ -129,6 +131,9 @@ class GroupsScreen extends ConsumerWidget {
                                           userId: userId,
                                         );
                                   }
+
+
+
                                 },
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: isMember
@@ -207,7 +212,8 @@ class GroupsScreen extends ConsumerWidget {
                         Icons.chevron_right,
                         color: VelvetNoir.onSurfaceVariant,
                       ),
-                      onTap: () => context.push('/group/${group.id}'),
+                      onTap: () =>
+                          context.push(AppRouteLocations.group(group.id)),
                     ),
                   );
                 },
@@ -219,6 +225,3 @@ class GroupsScreen extends ConsumerWidget {
     );
   }
 }
-
-
-

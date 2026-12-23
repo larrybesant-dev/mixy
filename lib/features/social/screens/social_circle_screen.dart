@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mixvy/core/routing/app_route_contracts.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mixvy/core/layout/app_layout.dart';
 import 'package:mixvy/core/theme.dart';
@@ -64,7 +65,7 @@ class SocialCircleScreen extends ConsumerWidget {
                 liveNowCount: liveNowCount,
                 followingCount: followingCount,
                 freshCount: freshCount,
-                onExplore: () => context.go('/explore'),
+                onExplore: () => context.go(AppRouteLocations.explore),
                 onSearch: () => context.go('/search'),
               ),
             ),
@@ -95,7 +96,7 @@ class SocialCircleScreen extends ConsumerWidget {
                       title: 'Your circle is quiet right now',
                       message: 'Follow more hosts or explore new rooms.',
                       actionLabel: 'Explore Rooms',
-                      onTap: () => context.go('/explore'),
+                      onTap: () => context.go(AppRouteLocations.explore),
                     ),
                   ),
                 );
@@ -627,6 +628,9 @@ class _EmptyCard extends StatelessWidget {
       ),
     );
   }
+
+
+
 }
 
 class _ShimmerStrip extends StatelessWidget {
@@ -674,6 +678,3 @@ class _ShimmerList extends StatelessWidget {
     );
   }
 }
-
-
-

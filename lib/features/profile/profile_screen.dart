@@ -18,6 +18,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/flags/feature_flags.dart';
+import '../../core/routing/app_route_contracts.dart';
 import '../top_eight/top_eight_carousel.dart';
 import '../friends/providers/friends_providers.dart';
 import '../auth/controllers/auth_controller.dart';
@@ -75,7 +76,7 @@ class ProfileScreen extends ConsumerWidget {
                 child:
                     const Icon(Icons.people_outline, color: Color(0xFFA8B0C2)),
               ),
-              onPressed: () => context.push('/pending-requests'),
+              onPressed: () => context.push(AppRouteLocations.pendingRequests),
             ),
           IconButton(
             tooltip: 'Logout',
