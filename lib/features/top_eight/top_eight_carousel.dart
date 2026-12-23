@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mixvy/core/routing/app_route_contracts.dart';
 import 'package:mixvy/core/providers/firebase_providers.dart';
 import 'top_eight_providers.dart';
 
@@ -26,6 +27,7 @@ class TopEightCarousel extends ConsumerWidget {
       error: (err, stack) => const SizedBox.shrink(),
       data: (friends) {
         if (friends.isEmpty) return const SizedBox.shrink();
+
         
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -52,7 +54,7 @@ class TopEightCarousel extends ConsumerWidget {
                   if (isOwnProfile)
                     TextButton(
                       onPressed: () {
-                        context.push('/manage-top-8');
+                        context.push(AppRouteLocations.manageTopEight);
                       },
                       child: const Text(
                         'Edit',
@@ -121,7 +123,7 @@ class TopEightCarousel extends ConsumerWidget {
       },
     );
   }
+
+
+
 }
-
-
-

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mixvy/core/routing/app_route_contracts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
@@ -189,7 +190,8 @@ class _PostCardState extends ConsumerState<PostCard> {
                 const SizedBox(width: 20),
                 // Comment count → tap to open comments
                 GestureDetector(
-                  onTap: () => context.push('/post/${post.id}/comments'),
+                  onTap: () =>
+                      context.push(AppRouteLocations.postComments(post.id)),
                   child: Row(
                     children: [
                       const Icon(
