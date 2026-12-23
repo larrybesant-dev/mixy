@@ -54,9 +54,20 @@ import '../../../widgets/room_gift_picker_sheet.dart';
 import '../../../widgets/gift_picker_sheet.dart';
 
 const int liveRoomDefaultGridSlotCount = 4;
-const double liveRoomDesktopChatWidth = 280;
-const double liveRoomDesktopRosterWidth = 184;
+const double liveRoomDesktopChatWidth = 272;
+const double liveRoomDesktopRosterWidth = 176;
 const double liveRoomChatAutoScrollThreshold = 100;
+
+enum RoomChatFilter { all, room, whispers }
+
+@visibleForTesting
+bool roomChatFilterIncludes(RoomChatFilter filter, {required bool isWhisper}) {
+  return switch (filter) {
+    RoomChatFilter.all => true,
+    RoomChatFilter.room => !isWhisper,
+    RoomChatFilter.whispers => isWhisper,
+  };
+}
 
 @visibleForTesting
 bool shouldAutoScrollRoomChat({
@@ -456,6 +467,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   bool _isSendingChatMessage = false;
   bool _hostMuteEnforcementInFlight = false;
   bool _showMobileMicQueue = false;
+  RoomChatFilter _roomChatFilter = RoomChatFilter.all;
   String? _whisperTargetUserId;
   String? _whisperTargetName;
   _RoomChatFeed? _chatEntriesFeed;
@@ -2624,7 +2636,13 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           child: Column(
             children: [
               if (sessionState.hasJoined)
-                Expanded(child: _buildVideoArea(room, sessionState))
+                Expanded(
+                  child: _buildVideoArea(
+                    room,
+                    sessionState,
+                    denseDesktop: true,
+                  ),
+                )
               else
                 Expanded(child: _buildRoomPreview(room)),
               _buildControlBar(room, currentUser, sessionState),
@@ -2638,7 +2656,12 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           child: Column(
             children: [
               _buildRoomHeader(room, ref),
-              Expanded(child: _buildChatArea(sessionState)),
+              Expanded(
+                child: _buildChatArea(
+                  sessionState,
+                  denseDesktop: true,
+                ),
+              ),
             ],
           ),
         ),
@@ -2801,7 +2824,11 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     );
   }
 
-  Widget _buildVideoArea(RoomModel room, RoomSessionState sessionState) {
+  Widget _buildVideoArea(
+    RoomModel room,
+    RoomSessionState sessionState, {
+    bool denseDesktop = false,
+  }) {
     return Consumer(
       builder: (context, ref, _) {
         final webrtcState = ref.watch(activeRoomWebRTCProvider(widget.roomId));
@@ -2971,7 +2998,12 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
             RoomStageBackground(
               imageUrl: room.thumbnailUrl,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(2, 46, 2, 2),
+                padding: EdgeInsets.fromLTRB(
+                  2,
+                  denseDesktop ? 40 : 46,
+                  2,
+                  2,
+                ),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     const tileGap = 3.0;
@@ -3617,7 +3649,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       selfResolvedName: selfResolvedName,
     );
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
       decoration: BoxDecoration(
         color: VelvetNoir.surfaceHigh,
         border: Border(
@@ -3633,14 +3665,14 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                 child: Text(
                   room.name,
                   style: GoogleFonts.playfairDisplay(
-                    fontSize: 18,
+                    fontSize: 16,
                     fontWeight: FontWeight.w700,
                     color: VelvetNoir.onSurface,
                   ),
                 ),
               ),
               Wrap(
-                spacing: 6,
+                spacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (room.isLive)
@@ -3681,10 +3713,10 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Wrap(
-            spacing: 10,
-            runSpacing: 6,
+            spacing: 8,
+            runSpacing: 3,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               ConstrainedBox(
@@ -3758,7 +3790,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Consumer(
             builder: (context, consumerRef, _) {
               final followerIds = consumerRef
@@ -3792,9 +3824,10 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                           fontWeight: FontWeight.w700,
                         ),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
+                          horizontal: 8,
+                          vertical: 5,
                         ),
+                        visualDensity: VisualDensity.compact,
                       ),
                     ),
                   const SizedBox(width: 10),
@@ -3812,7 +3845,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
               );
             },
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           _RoomAnnouncementMarquee(
             text: _roomAnnouncement(room),
             textStyle: GoogleFonts.raleway(
@@ -3826,7 +3859,10 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     );
   }
 
-  Widget _buildChatArea(RoomSessionState sessionState) {
+  Widget _buildChatArea(
+    RoomSessionState sessionState, {
+    bool denseDesktop = false,
+  }) {
     if (!sessionState.hasJoined) {
       return Center(
         child: Text(
@@ -3860,6 +3896,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
 
     return Column(
       children: [
+        _buildRoomChatFilterTabs(),
         Expanded(
           child: StreamBuilder<List<_RoomChatEntry>>(
             stream: _roomChatEntriesStream(
@@ -3892,7 +3929,14 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                 );
               }
 
-              final messages = snapshot.data!;
+              final messages = snapshot.data!
+                  .where(
+                    (entry) => roomChatFilterIncludes(
+                      _roomChatFilter,
+                      isWhisper: entry.isWhisper,
+                    ),
+                  )
+                  .toList(growable: false);
               final position = scrollController.hasClients
                   ? scrollController.position
                   : null;
@@ -3912,6 +3956,23 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                     curve: Curves.easeOut,
                   );
                 });
+              }
+
+              if (messages.isEmpty) {
+                final emptyLabel = switch (_roomChatFilter) {
+                  RoomChatFilter.all => 'No messages yet.',
+                  RoomChatFilter.room => 'No room messages yet.',
+                  RoomChatFilter.whispers => 'No whispers yet.',
+                };
+                return Center(
+                  child: Text(
+                    emptyLabel,
+                    style: GoogleFonts.raleway(
+                      color: VelvetNoir.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                );
               }
 
               return ListView.builder(
@@ -3965,9 +4026,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                           color: msg.isWhisper
                               ? const Color(0x33FF2E93)
                               : Colors.transparent,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: denseDesktop ? 6 : 8,
+                            vertical: denseDesktop ? 3 : 4,
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -4060,8 +4121,16 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         ),
         if ((_whisperTargetUserId ?? '').isNotEmpty)
           Container(
-            margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            margin: EdgeInsets.fromLTRB(
+              denseDesktop ? 6 : 8,
+              denseDesktop ? 4 : 6,
+              denseDesktop ? 6 : 8,
+              0,
+            ),
+            padding: EdgeInsets.symmetric(
+              horizontal: denseDesktop ? 8 : 10,
+              vertical: denseDesktop ? 4 : 6,
+            ),
             decoration: BoxDecoration(
               color: const Color(0x33FF2E93),
               borderRadius: BorderRadius.circular(8),
@@ -4104,7 +4173,10 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           ),
         if (sessionState.hasJoined)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            padding: EdgeInsets.symmetric(
+              horizontal: denseDesktop ? 6 : 8,
+              vertical: denseDesktop ? 4 : 6,
+            ),
             child: Row(
               children: [
                 Expanded(
@@ -4348,8 +4420,8 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     ];
 
     final controlList = Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: compact ? 8 : 6,
+      runSpacing: compact ? 8 : 6,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: controls,
     );
@@ -4357,7 +4429,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     return SafeArea(
       top: false,
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(compact ? 12 : 6),
         decoration: BoxDecoration(
           color: VelvetNoir.surfaceHigh,
           border: Border(
@@ -4374,7 +4446,73 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   child: SingleChildScrollView(child: controlList),
                 ),
               )
-            : controlList,
+            : Theme(
+                data: Theme.of(context).copyWith(
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: controlList,
+              ),
+      ),
+    );
+  }
+
+  Widget _buildRoomChatFilterTabs() {
+    const filters = [
+      (filter: RoomChatFilter.all, label: 'All'),
+      (filter: RoomChatFilter.room, label: 'Room'),
+      (filter: RoomChatFilter.whispers, label: 'Whispers'),
+    ];
+
+    return Container(
+      key: const ValueKey('room-chat-filter-tabs'),
+      height: 32,
+      padding: const EdgeInsets.all(3),
+      decoration: const BoxDecoration(
+        color: VelvetNoir.surfaceHigh,
+        border: Border(
+          bottom: BorderSide(color: Color(0x3300E5FF)),
+        ),
+      ),
+      child: Row(
+        children: [
+          for (final item in filters)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Material(
+                  color: _roomChatFilter == item.filter
+                      ? VelvetNoir.primary.withValues(alpha: 0.18)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(5),
+                  child: InkWell(
+                    key: ValueKey(
+                      'room-chat-filter-${item.filter.name}',
+                    ),
+                    borderRadius: BorderRadius.circular(5),
+                    onTap: () {
+                      if (_roomChatFilter == item.filter) return;
+                      setState(() {
+                        _roomChatFilter = item.filter;
+                        _hasLoadedChatMessages = false;
+                      });
+                    },
+                    child: Center(
+                      child: Text(
+                        item.label,
+                        style: GoogleFonts.raleway(
+                          color: _roomChatFilter == item.filter
+                              ? VelvetNoir.primary
+                              : VelvetNoir.onSurfaceVariant,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

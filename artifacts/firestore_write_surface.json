@@ -2192,28 +2192,28 @@
     },
     {
       "file": "lib/features/room/presentation/live_room_screen.dart",
-      "line": 172,
+      "line": 183,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/features/room/presentation/live_room_screen.dart",
-      "line": 309,
+      "line": 320,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/features/room/presentation/live_room_screen.dart",
-      "line": 663,
+      "line": 675,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/features/room/presentation/live_room_screen.dart",
-      "line": 965,
+      "line": 977,
       "operation": "set",
       "collections": [
         "rooms",
@@ -2223,7 +2223,7 @@
     },
     {
       "file": "lib/features/room/presentation/live_room_screen.dart",
-      "line": 1153,
+      "line": 1165,
       "operation": "update",
       "collections": [
         "rooms",
@@ -2233,7 +2233,7 @@
     },
     {
       "file": "lib/features/room/presentation/live_room_screen.dart",
-      "line": 1155,
+      "line": 1167,
       "operation": "delete",
       "collections": [
         "rooms",
@@ -2243,7 +2243,7 @@
     },
     {
       "file": "lib/features/room/presentation/live_room_screen.dart",
-      "line": 1530,
+      "line": 1542,
       "operation": "set",
       "collections": [
         "rooms",
@@ -2253,7 +2253,7 @@
     },
     {
       "file": "lib/features/room/presentation/live_room_screen.dart",
-      "line": 1551,
+      "line": 1563,
       "operation": "set",
       "collections": [
         "rooms",
@@ -2265,7 +2265,7 @@
     },
     {
       "file": "lib/features/room/presentation/live_room_screen.dart",
-      "line": 2173,
+      "line": 2185,
       "operation": "delete",
       "collections": [
         "rooms",
@@ -2275,7 +2275,7 @@
     },
     {
       "file": "lib/features/room/presentation/live_room_screen.dart",
-      "line": 2175,
+      "line": 2187,
       "operation": "set",
       "collections": [
         "rooms",
@@ -2285,28 +2285,28 @@
     },
     {
       "file": "lib/features/room/presentation/live_room_screen.dart",
-      "line": 2867,
+      "line": 2894,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/features/room/presentation/live_room_screen.dart",
-      "line": 2893,
+      "line": 2920,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/features/room/presentation/live_room_screen.dart",
-      "line": 2945,
+      "line": 2972,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/features/room/presentation/live_room_screen.dart",
-      "line": 2957,
+      "line": 2984,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"

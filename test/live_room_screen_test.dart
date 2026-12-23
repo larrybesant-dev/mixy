@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:mixvy/core/theme.dart';
 import 'package:mixvy/features/messaging/models/message_model.dart';
 import 'package:mixvy/features/room/presentation/live_room_screen.dart';
 import 'package:mixvy/features/room/providers/message_providers.dart';
@@ -120,8 +121,35 @@ void main() {
 
   test('desktop room defaults to an inviting four-slot layout', () {
     expect(liveRoomDefaultGridSlotCount, 4);
-    expect(liveRoomDesktopChatWidth, 280);
-    expect(liveRoomDesktopRosterWidth, 184);
+    expect(liveRoomDesktopChatWidth, 272);
+    expect(liveRoomDesktopRosterWidth, 176);
+  });
+
+  test('room chat filters separate public messages and whispers', () {
+    expect(
+      roomChatFilterIncludes(RoomChatFilter.all, isWhisper: false),
+      isTrue,
+    );
+    expect(
+      roomChatFilterIncludes(RoomChatFilter.all, isWhisper: true),
+      isTrue,
+    );
+    expect(
+      roomChatFilterIncludes(RoomChatFilter.room, isWhisper: false),
+      isTrue,
+    );
+    expect(
+      roomChatFilterIncludes(RoomChatFilter.room, isWhisper: true),
+      isFalse,
+    );
+    expect(
+      roomChatFilterIncludes(RoomChatFilter.whispers, isWhisper: false),
+      isFalse,
+    );
+    expect(
+      roomChatFilterIncludes(RoomChatFilter.whispers, isWhisper: true),
+      isTrue,
+    );
   });
 
   test('automatic camera grid grows only when cameras join', () {
@@ -297,7 +325,7 @@ void main() {
   testWidgets('desktop controls and all camera presets fit without scrolling', (
     WidgetTester tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(1228, 768));
+    await tester.binding.setSurfaceSize(const Size(1280, 768));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final firestore = FakeFirebaseFirestore();
@@ -387,6 +415,43 @@ void main() {
     expect(find.byType(LiveRoomScreen), findsOneWidget);
     expect(find.text('Join Queue to Talk'), findsOneWidget);
     expect(find.text('LEAVE'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('room-chat-filter-tabs')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('room-chat-filter-whispers')),
+    );
+    await tester.pump();
+    var selectedFilterLabel = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('room-chat-filter-whispers')),
+        matching: find.text('Whispers'),
+      ),
+    );
+    expect(selectedFilterLabel.style?.color, VelvetNoir.primary);
+    await tester.tap(
+      find.byKey(const ValueKey('room-chat-filter-room')),
+    );
+    await tester.pump();
+    selectedFilterLabel = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('room-chat-filter-room')),
+        matching: find.text('Room'),
+      ),
+    );
+    expect(selectedFilterLabel.style?.color, VelvetNoir.primary);
+    await tester.tap(
+      find.byKey(const ValueKey('room-chat-filter-all')),
+    );
+    await tester.pump();
+    selectedFilterLabel = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('room-chat-filter-all')),
+        matching: find.text('All'),
+      ),
+    );
+    expect(selectedFilterLabel.style?.color, VelvetNoir.primary);
     expect(tester.takeException(), isNull);
 
     await tester.binding.setSurfaceSize(const Size(390, 667));
@@ -441,12 +506,29 @@ void main() {
     expect(tester.takeException(), isNull);
 
     for (final size in [
-      const Size(1228, 768),
-      const Size(1440, 900),
+      const Size(1280, 768),
+      const Size(1920, 1080),
       const Size(1228, 500),
     ]) {
       await tester.binding.setSurfaceSize(size);
       await tester.pump();
+      final filterTabs = find.byKey(
+        const ValueKey('room-chat-filter-tabs'),
+      );
+      expect(filterTabs, findsOneWidget);
+      final filterRect = tester.getRect(filterTabs);
+      expect(filterRect.left, greaterThanOrEqualTo(0));
+      expect(filterRect.right, lessThanOrEqualTo(size.width));
+      expect(filterRect.height, 32);
+      for (final filter in RoomChatFilter.values) {
+        final filterButton = find.byKey(
+          ValueKey('room-chat-filter-${filter.name}'),
+        );
+        expect(filterButton, findsOneWidget);
+        final buttonRect = tester.getRect(filterButton);
+        expect(buttonRect.left, greaterThanOrEqualTo(filterRect.left));
+        expect(buttonRect.right, lessThanOrEqualTo(filterRect.right));
+      }
       for (final count in [4, 8, 12, 16, 20, 4]) {
         await tester.tap(find.text('$count'));
         await tester.pump();
