@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mixvy/observability/webrtc_latency_tracker.dart';
 
 /// Global provider for WebRTC latency tracking across all peer connections.
-/// 
+///
 /// This provider maintains a single [WebRtcLatencyTracker] instance that monitors
 /// signaling latency from offer/answer creation through ICE connection establishment.
 final webrtcLatencyTrackerProvider = Provider<WebRtcLatencyTracker>((ref) {
@@ -10,7 +10,7 @@ final webrtcLatencyTrackerProvider = Provider<WebRtcLatencyTracker>((ref) {
 });
 
 /// Reactive health status provider for UI consumption.
-/// 
+///
 /// Emits [NetworkHealthStatus] updates based on current WebRTC latency.
 /// Used by [NetworkHealthWidget] to display real-time connection quality.
 final networkHealthStatusProvider =
@@ -33,7 +33,10 @@ final networkHealthStatusProvider =
 });
 
 /// Determine health status from latency
-HealthStatus _getStatusFromLatency(int latencyMs) {
+HealthStatus _getStatusFromLatency(int? latencyMs) {
+  if (latencyMs == null) {
+    return HealthStatus.unknown;
+  }
   if (latencyMs < 1000) {
     return HealthStatus.excellent;
   } else if (latencyMs < 2000) {
@@ -45,7 +48,7 @@ HealthStatus _getStatusFromLatency(int latencyMs) {
 
 /// Network health status model
 class NetworkHealthStatus {
-  final int latencyMs;
+  final int? latencyMs;
   final HealthStatus status;
   final DateTime timestamp;
 
@@ -57,4 +60,4 @@ class NetworkHealthStatus {
 }
 
 /// Health status enum for network connection quality
-enum HealthStatus { excellent, warning, critical }
+enum HealthStatus { unknown, excellent, warning, critical }
