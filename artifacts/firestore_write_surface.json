@@ -855,21 +855,21 @@
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 264,
-      "operation": "add",
-      "collections": [],
-      "inferredPath": "(unknown)"
-    },
-    {
-      "file": "lib/services/webrtc_room_service.dart",
       "line": 267,
+      "operation": "add",
+      "collections": [],
+      "inferredPath": "(unknown)"
+    },
+    {
+      "file": "lib/services/webrtc_room_service.dart",
+      "line": 270,
       "operation": "set",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 522,
+      "line": 525,
       "operation": "set",
       "collections": [
         "webrtc_sessions"
@@ -878,7 +878,7 @@
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 527,
+      "line": 530,
       "operation": "set",
       "collections": [
         "webrtc_sessions",
@@ -888,7 +888,7 @@
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 602,
+      "line": 605,
       "operation": "update",
       "collections": [
         "webrtc_sessions",
@@ -898,7 +898,7 @@
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 606,
+      "line": 609,
       "operation": "update",
       "collections": [
         "webrtc_sessions",
@@ -908,7 +908,7 @@
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 630,
+      "line": 633,
       "operation": "set",
       "collections": [
         "webrtc_sessions"
@@ -917,7 +917,7 @@
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 635,
+      "line": 638,
       "operation": "set",
       "collections": [
         "webrtc_sessions",
@@ -927,7 +927,7 @@
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 653,
+      "line": 656,
       "operation": "add",
       "collections": [
         "webrtc_sessions",
@@ -937,7 +937,7 @@
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 833,
+      "line": 836,
       "operation": "add",
       "collections": [
         "webrtc_sessions"
@@ -946,35 +946,35 @@
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 873,
+      "line": 876,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 888,
+      "line": 891,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 899,
+      "line": 902,
       "operation": "delete",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 905,
+      "line": 908,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 993,
+      "line": 996,
       "operation": "delete",
       "collections": [
         "candidates"
@@ -983,21 +983,21 @@
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 1017,
+      "line": 1020,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 1039,
+      "line": 1042,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 1062,
+      "line": 1065,
       "operation": "add",
       "collections": [
         "webrtc_sessions",
@@ -1008,7 +1008,7 @@
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 1076,
+      "line": 1079,
       "operation": "delete",
       "collections": [
         "webrtc_sessions",
@@ -1019,14 +1019,14 @@
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 1164,
+      "line": 1167,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 1360,
+      "line": 1419,
       "operation": "set",
       "collections": [
         "webrtc_sessions",
@@ -1036,7 +1036,7 @@
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 1685,
+      "line": 1742,
       "operation": "delete",
       "collections": [
         "webrtc_sessions",
@@ -1046,7 +1046,7 @@
     },
     {
       "file": "lib/services/webrtc_room_service.dart",
-      "line": 1692,
+      "line": 1749,
       "operation": "delete",
       "collections": [
         "webrtc_sessions",
@@ -2963,28 +2963,28 @@
     },
     {
       "file": "lib/features/room/room_controller.dart",
-      "line": 338,
+      "line": 336,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/features/room/room_controller.dart",
-      "line": 980,
+      "line": 978,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/features/room/room_controller.dart",
-      "line": 996,
+      "line": 994,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/features/room/room_controller.dart",
-      "line": 1136,
+      "line": 1134,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"

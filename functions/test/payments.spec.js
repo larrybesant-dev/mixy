@@ -29,6 +29,7 @@ const {
   stripeWebhookHandler,
   grabMicHandler,
   inviteToMicHandler,
+  setCameraViewerPermissionHandler,
   getCreatorSubscriptionOverviewHandler,
   saveCreatorSubscriptionOfferHandler,
   createCreatorSubscriptionCheckoutHandler,
@@ -207,6 +208,15 @@ function applyFieldValues(prev, data) {
       const operand = typeof value.operand === "number" ? value.operand : 0;
       const previous = typeof result[key] === "number" ? result[key] : 0;
       result[key] = previous + operand;
+    } else if (value?.constructor?.name === "ArrayUnionTransform") {
+      result[key] = [...new Set([
+        ...(Array.isArray(result[key]) ? result[key] : []),
+        ...value.elements,
+      ])];
+    } else if (value?.constructor?.name === "ArrayRemoveTransform") {
+      const removed = new Set(value.elements);
+      result[key] = (Array.isArray(result[key]) ? result[key] : [])
+          .filter((entry) => !removed.has(entry));
     } else {
       result[key] = value;
     }
@@ -244,6 +254,7 @@ function createFirestoreDouble(initialUsers = {}) {
   const creatorSubscriberUpdateReports = new Map();
   const notifications = new Map();
   const reports = new Map();
+  const userCamPermissions = new Map();
 
   // ✅ FIX: missing shared subcollections registry (CRITICAL BUG)
   const subcollections = new Map();
@@ -276,6 +287,7 @@ function createFirestoreDouble(initialUsers = {}) {
       case "creator_subscriber_update_reports": return creatorSubscriberUpdateReports;
       case "notifications": return notifications;
       case "reports": return reports;
+      case "userCamPermissions": return userCamPermissions;
       default:
         throw new Error(`Unsupported collection ${name}`);
     }
@@ -507,6 +519,72 @@ function createResponseDouble() {
     },
   };
 }
+
+describe("setCameraViewerPermissionHandler", () => {
+  it("allows the room host to approve an active participant viewer", async () => {
+    const firestore = createFirestoreDouble();
+    const roomRef = firestore.collection("rooms").doc("room-camera");
+    await roomRef.set({
+      hostId: "host-1",
+      ownerId: "host-1",
+      coHosts: [],
+      adminUserIds: [],
+    });
+    await roomRef.collection("participants").doc("camera-owner").set({
+      userId: "camera-owner",
+    });
+    await roomRef.collection("participants").doc("viewer-1").set({
+      userId: "viewer-1",
+    });
+
+    const result = await setCameraViewerPermissionHandler(
+        makeRequest({
+          roomId: "room-camera",
+          ownerUserId: "camera-owner",
+          viewerUserId: "viewer-1",
+          approved: true,
+        }, "host-1"),
+        {firestore},
+    );
+
+    assert.deepEqual(result, {success: true, approved: true});
+    const permission = await firestore
+        .collection("userCamPermissions")
+        .doc("camera-owner")
+        .get();
+    assert.deepEqual(permission.data().allowedViewers, ["viewer-1"]);
+  });
+
+  it("rejects non-manager attempts to grant another camera", async () => {
+    const firestore = createFirestoreDouble();
+    const roomRef = firestore.collection("rooms").doc("room-camera");
+    await roomRef.set({
+      hostId: "host-1",
+      ownerId: "host-1",
+      coHosts: [],
+      adminUserIds: [],
+    });
+    await roomRef.collection("participants").doc("camera-owner").set({
+      userId: "camera-owner",
+    });
+    await roomRef.collection("participants").doc("viewer-1").set({
+      userId: "viewer-1",
+    });
+
+    await assert.rejects(
+        () => setCameraViewerPermissionHandler(
+            makeRequest({
+              roomId: "room-camera",
+              ownerUserId: "camera-owner",
+              viewerUserId: "viewer-1",
+              approved: true,
+            }, "viewer-1"),
+            {firestore},
+        ),
+        (error) => error && error.code === "permission-denied",
+    );
+  });
+});
 
 describe("grabMicHandler", () => {
   it("allows member-only callers and backfills participant doc", async () => {

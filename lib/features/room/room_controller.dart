@@ -32,6 +32,7 @@ import '../../core/telemetry/app_telemetry.dart';
 import '../../models/mic_access_request_model.dart';
 import '../../models/room_participant_model.dart';
 import '../../services/session_persistence_service.dart';
+import '../../services/camera_viewer_permission_service.dart';
 import 'controllers/room_state.dart';
 import 'models/room_theme_model.dart';
 import 'room_permissions.dart';
@@ -100,7 +101,6 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
   MicAccessController get _micAccess => _cachedMicAccess!;
   RoomRepository get _roomRepository => _cachedRoomRepository!;
   RoomPolicyController get _roomPolicy => _cachedRoomPolicy!;
-  UserCamPermissionsController get _camPermissions => _cachedCamPermissions!;
   FirebaseFirestore get _firestore => _cachedFirestore!;
   _RoomSessionState get _session {
     final cached = _cachedSession;
@@ -117,7 +117,6 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
   MicAccessController? _cachedMicAccess;
   RoomRepository? _cachedRoomRepository;
   RoomPolicyController? _cachedRoomPolicy;
-  UserCamPermissionsController? _cachedCamPermissions;
   _RoomSessionState? _cachedSession;
   FirebaseFirestore? _cachedFirestore;
 
@@ -245,7 +244,6 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
     _cachedMicAccess = ref.read(micAccessControllerProvider);
     _cachedRoomRepository = ref.read(roomRepositoryProvider);
     _cachedRoomPolicy = ref.read(roomPolicyControllerProvider);
-    _cachedCamPermissions = ref.read(userCamPermissionsControllerProvider);
     _cachedSession = ref.read(_roomSessionStateProvider(roomId));
     _cachedFirestore = ref.read(roomFirestoreProvider);
 
@@ -2167,16 +2165,11 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
         'Only the camera owner or room host can manage viewers.',
       );
     }
-    if (approved) {
-      await _camPermissions.addAllowedViewer(
-        userId: normalizedOwnerUserId,
-        viewerId: normalizedViewerUserId,
-      );
-      return;
-    }
-    await _camPermissions.removeAllowedViewer(
-      userId: normalizedOwnerUserId,
-      viewerId: normalizedViewerUserId,
+    await ref.read(cameraViewerPermissionServiceProvider).setViewerPermission(
+      roomId: arg,
+      ownerUserId: normalizedOwnerUserId,
+      viewerUserId: normalizedViewerUserId,
+      approved: approved,
     );
   }
 }
