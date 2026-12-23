@@ -56,7 +56,7 @@ switch ($Tier) {
         Write-Host 'Running Tier 2 confidence gates (CG)'
         Write-Host 'Tier 2 policy: errors and warnings block release; info-level lints are advisory only.'
 
-        Run-Case -CaseId 'CG-1 Analyzer (errors and warnings only)' -Command 'flutter analyze --no-pub --fatal-warnings --no-fatal-infos'
+        Run-Case -CaseId 'CG-1 Analyzer (errors and warnings only)' -Command 'dart analyze --fatal-warnings .'
         Run-Case -CaseId 'CG-2 Schema Consistency Tests' -Command 'flutter test --no-pub test/features/schema_messenger/consistency'
         Run-Case -CaseId 'CG-2 Friends and Presence Critical Tests' -Command 'flutter test --no-pub test/friend_list_screen_test.dart test/friend_provider_test.dart test/presence_guardrail_test.dart'
         Run-Case -CaseId 'CG-3 Governance Boundaries' -Command 'bash tools/enforce_governance_boundaries.sh'
