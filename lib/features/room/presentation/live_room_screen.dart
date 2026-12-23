@@ -19,7 +19,6 @@ import '../../../services/camera_viewer_tracker.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../../../core/layout/app_layout.dart';
 import '../../../services/connection_recovery_handler.dart';
-import '../../../services/connection_health_check.dart';
 import '../../../core/flags/feature_flags.dart';
 import 'room_management_modal.dart';
 import '../room_controller.dart';
@@ -2806,7 +2805,6 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     return Consumer(
       builder: (context, ref, _) {
         final webrtcState = ref.watch(activeRoomWebRTCProvider(widget.roomId));
-        final healthState = ref.watch(connectionHealthProvider);
         final recoveryState = ref.watch(connectionRecoveryProvider);
         final giftsAsync = ref.watch(roomGiftFeedProvider(widget.roomId));
         final roomParticipants = ref
@@ -3402,55 +3400,6 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                     ],
                   ),
 
-                  // Health Badge: Shows when connection is degrading or worse
-                  if (healthState.isAtRisk)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: switch (healthState.health) {
-                          ConnectionHealth.healthy =>
-                            Colors.green.withValues(alpha: 0.8),
-                          ConnectionHealth.degrading =>
-                            Colors.orange.withValues(alpha: 0.8),
-                          ConnectionHealth.degraded =>
-                            Colors.red.withValues(alpha: 0.8),
-                          ConnectionHealth.unavailable =>
-                            Colors.grey.withValues(alpha: 0.8),
-                        },
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: VelvetNoir.liveGlow.withValues(alpha: 0.5),
-                          width: 1,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 6,
-                        children: [
-                          Icon(
-                            switch (healthState.health) {
-                              ConnectionHealth.healthy => Icons.cloud_done,
-                              ConnectionHealth.degrading => Icons.cloud_queue,
-                              ConnectionHealth.degraded => Icons.cloud_off,
-                              ConnectionHealth.unavailable =>
-                                Icons.cloud_off_rounded,
-                            },
-                            color: Colors.white,
-                            size: 14,
-                          ),
-                          Text(
-                            healthState.displayStatus,
-                            style: GoogleFonts.raleway(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
                   // Recovery Badge: Shows during degraded/reconnecting states
                   if (webrtcState.connectionState ==
                           RtcConnectionState.degraded ||
@@ -3641,8 +3590,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     final includeCurrentUser = currentUser != null &&
         !isAutomatedTestIdentity(
           email: currentUser.email,
-          displayName:
-              sessionState.userDisplayNames[currentUser.uid] ??
+          displayName: sessionState.userDisplayNames[currentUser.uid] ??
               currentUser.displayName,
         );
     final totalDiamonds = participants.fold<int>(

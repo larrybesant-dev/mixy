@@ -24,6 +24,7 @@ class RoomModel {
   final Map<String, String> participantAvatarUrlsById;
   // Metadata
   final int memberCount;
+  final int? activeParticipantCount;
   final String? category;
   final List<String> tags;
   final List<String> coHosts;
@@ -71,6 +72,7 @@ class RoomModel {
     this.audienceUserAvatarUrls = const [],
     this.participantAvatarUrlsById = const {},
     this.memberCount = 0,
+    this.activeParticipantCount,
     this.category,
     this.tags = const [],
     this.coHosts = const [],
@@ -90,6 +92,13 @@ class RoomModel {
 
   /// Combined members list (used by UI)
   List<String> get members => [...stageUserIds, ...audienceUserIds];
+
+  /// Fresh participant total from the discovery endpoint when available.
+  int get liveListenerCount =>
+      activeParticipantCount ??
+      (stageUserIds.isNotEmpty || audienceUserIds.isNotEmpty
+          ? stageUserIds.length + audienceUserIds.length
+          : memberCount);
 
   static String _asString(dynamic value, {String fallback = ''}) {
     if (value is String) {
@@ -182,6 +191,9 @@ class RoomModel {
         json['participantAvatarUrlsById'],
       ),
       memberCount: _asInt(json['memberCount']),
+      activeParticipantCount: json['activeParticipantCount'] is num
+          ? (json['activeParticipantCount'] as num).toInt()
+          : null,
       category: json['category'] is String ? json['category'] as String : null,
       tags: _asStringList(json['tags']),
       coHosts: _asStringList(json['coHosts']),
@@ -229,6 +241,8 @@ class RoomModel {
       'audienceUserIds': audienceUserIds,
       'participantAvatarUrlsById': participantAvatarUrlsById,
       'memberCount': memberCount,
+      if (activeParticipantCount != null)
+        'activeParticipantCount': activeParticipantCount,
       'category': category,
       'tags': tags,
       'coHosts': coHosts,
@@ -266,6 +280,7 @@ class RoomModel {
     List<String>? audienceUserAvatarUrls,
     Map<String, String>? participantAvatarUrlsById,
     int? memberCount,
+    int? activeParticipantCount,
     String? category,
     List<String>? tags,
     List<String>? coHosts,
@@ -303,6 +318,8 @@ class RoomModel {
       participantAvatarUrlsById:
           participantAvatarUrlsById ?? this.participantAvatarUrlsById,
       memberCount: memberCount ?? this.memberCount,
+      activeParticipantCount:
+          activeParticipantCount ?? this.activeParticipantCount,
       category: category ?? this.category,
       tags: tags ?? this.tags,
       coHosts: coHosts ?? this.coHosts,

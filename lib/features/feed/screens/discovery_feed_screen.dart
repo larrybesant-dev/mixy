@@ -585,11 +585,7 @@ class _DiscoveryFeedContentState extends ConsumerState<DiscoveryFeedContent> {
     final liveRoomCount = feedState.liveRooms.length;
     final activeListenerCount = feedState.liveRooms.fold<int>(
       0,
-      (total, room) =>
-          total +
-          (room.memberCount > 0
-              ? room.memberCount
-              : room.stageUserIds.length + room.audienceUserIds.length),
+      (total, room) => total + room.liveListenerCount,
     );
     final featuredRoomCount = liveRoomCount >= 3 ? 3 : liveRoomCount;
     final discoveryStateLabel = feedState.error != null
@@ -1401,7 +1397,7 @@ class _BentoHeroCard extends ConsumerWidget {
             Positioned(
               bottom: 52,
               right: 12,
-              child: _viewerPill(room.memberCount),
+              child: _viewerPill(room.liveListenerCount),
             ),
             Positioned(
               bottom: 12,
@@ -1457,10 +1453,7 @@ class _BentoHeroCard extends ConsumerWidget {
                       // Live stats
                       RoomActivityBadge(
                         icon: '🔥',
-                        count: room.memberCount > 0
-                            ? room.memberCount
-                            : room.stageUserIds.length +
-                                room.audienceUserIds.length,
+                        count: room.liveListenerCount,
                         label: 'listening',
                       ),
                       const SizedBox(width: 6),
@@ -1613,9 +1606,7 @@ class _RoomGridCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final avatarAsync = ref.watch(_hostAvatarProvider(room.hostId));
-    final listenerCount = room.memberCount > 0
-        ? room.memberCount
-        : room.stageUserIds.length + room.audienceUserIds.length;
+    final listenerCount = room.liveListenerCount;
     final speakerCount = room.stageUserIds.length;
 
     return GestureDetector(
@@ -2302,9 +2293,7 @@ class _LiveNowBubble extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final avatarAsync = ref.watch(_hostAvatarProvider(room.hostId));
     final categoryIcon = liveNowCategoryIcon(room.category);
-    final memberCount = room.memberCount > 0
-        ? room.memberCount
-        : room.stageUserIds.length + room.audienceUserIds.length;
+    final memberCount = room.liveListenerCount;
 
     return GestureDetector(
       onTap: onTap,
@@ -2878,12 +2867,7 @@ class _HeroJoinCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasLiveRoom = firstRoom != null;
-    final listenerCount = firstRoom == null
-        ? 0
-        : firstRoom!.memberCount > 0
-            ? firstRoom!.memberCount
-            : firstRoom!.stageUserIds.length +
-                firstRoom!.audienceUserIds.length;
+    final listenerCount = firstRoom == null ? 0 : firstRoom!.liveListenerCount;
     return Padding(
       padding: padding ??
           EdgeInsets.fromLTRB(

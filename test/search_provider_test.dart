@@ -55,6 +55,29 @@ void main() {
       expect(results.map((user) => user.id), isNot(contains('private-1')));
     });
 
+    test('uses canonical follows instead of stale user followerCount',
+        () async {
+      await firestore.collection('users').doc('public-1').set({
+        'username': 'velvetqueen',
+        'usernameLower': 'velvetqueen',
+        'isPrivate': false,
+        'followerCount': 99,
+      });
+      await firestore.collection('follows').doc('first_public-1').set({
+        'followerUserId': 'first',
+        'followedUserId': 'public-1',
+      });
+      await firestore.collection('follows').doc('second_public-1').set({
+        'followerUserId': 'second',
+        'followedUserId': 'public-1',
+      });
+
+      final results =
+          await container.read(searchUsersProvider('velvet').future);
+
+      expect(results.single.followerCount, 2);
+    });
+
     test('SearchUser.fromJson maps fields correctly', () {
       final user = SearchUser.fromJson({
         'username': 'jazzqueen',
@@ -67,7 +90,7 @@ void main() {
       expect(user.username, 'jazzqueen');
       expect(user.avatarUrl, 'https://example.com/avatar.png');
       expect(user.isVerified, isTrue);
-      expect(user.followerCount, 42);
+      expect(user.followerCount, 0);
     });
 
     test('SearchUser.fromJson handles missing fields with defaults', () {

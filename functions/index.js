@@ -5390,6 +5390,8 @@ exports.feed = onRequest(
             id: doc.id,
             ...data,
             ...active,
+            activeParticipantCount:
+              active.stageUserIds.length + active.audienceUserIds.length,
             memberCount:
               active.stageUserIds.length + active.audienceUserIds.length,
             // Ensure serializable timestamps

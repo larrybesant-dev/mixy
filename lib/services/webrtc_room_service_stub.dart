@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'rtc_room_service.dart';
 import 'connection_recovery_handler.dart';
 import '../core/streams/stream_lifecycle_manager.dart';
+import '../observability/webrtc_latency_tracker.dart';
 
 /// Non-web stub for [WebRtcRoomService].
 ///
@@ -17,6 +18,7 @@ class WebRtcRoomService extends RtcRoomService {
     required StreamLifecycleManager streamLifecycleManager,
     int maxMeshPeers = 6,
     List<Map<String, dynamic>>? iceServers,
+    WebRtcLatencyTracker? latencyTracker,
   });
 
   static Never _unsupported() =>

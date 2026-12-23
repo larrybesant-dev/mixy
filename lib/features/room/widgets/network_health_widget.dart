@@ -51,7 +51,8 @@ class _NetworkHealthWidgetState extends ConsumerState<NetworkHealthWidget> {
       data: (status) {
         // Determine visual state based on health status
         final color = _getColorForStatus(status.status);
-        final label = widget.showLabel ? _getLabelForStatus(status.status) : null;
+        final label =
+            widget.showLabel ? _getLabelForStatus(status.status) : null;
 
         // Trigger callbacks on status changes
         if (status.status == HealthStatus.critical && !_wasCritical) {
@@ -65,8 +66,9 @@ class _NetworkHealthWidgetState extends ConsumerState<NetworkHealthWidget> {
         return Padding(
           padding: widget.padding ?? const EdgeInsets.all(8.0),
           child: Tooltip(
-            message:
-                'Network: ${status.latencyMs}ms (${_getLabelForStatus(status.status)})',
+            message: status.latencyMs == null
+                ? 'Network measurement pending'
+                : 'Network: ${status.latencyMs}ms (${_getLabelForStatus(status.status)})',
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -139,6 +141,8 @@ class _NetworkHealthWidgetState extends ConsumerState<NetworkHealthWidget> {
 
   Color _getColorForStatus(HealthStatus status) {
     switch (status) {
+      case HealthStatus.unknown:
+        return Colors.grey;
       case HealthStatus.excellent:
         return Colors.green;
       case HealthStatus.warning:
@@ -150,6 +154,8 @@ class _NetworkHealthWidgetState extends ConsumerState<NetworkHealthWidget> {
 
   String _getLabelForStatus(HealthStatus status) {
     switch (status) {
+      case HealthStatus.unknown:
+        return 'Measuring';
       case HealthStatus.excellent:
         return 'Excellent';
       case HealthStatus.warning:

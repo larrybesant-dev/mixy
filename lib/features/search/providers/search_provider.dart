@@ -23,17 +23,20 @@ class SearchQueryCache {
   Future<List<SearchUser>> users(
     String query,
     Future<List<SearchUser>> Function() loader,
-  ) => _resolveList(_userCache, query, const Duration(seconds: 45), loader);
+  ) =>
+      _resolveList(_userCache, query, const Duration(seconds: 45), loader);
 
   Future<List<SearchPost>> posts(
     String query,
     Future<List<SearchPost>> Function() loader,
-  ) => _resolveList(_postCache, query, const Duration(seconds: 30), loader);
+  ) =>
+      _resolveList(_postCache, query, const Duration(seconds: 30), loader);
 
   Future<List<SearchHashtag>> hashtags(
     String query,
     Future<List<SearchHashtag>> Function() loader,
-  ) => _resolveList(_hashtagCache, query, const Duration(seconds: 45), loader);
+  ) =>
+      _resolveList(_hashtagCache, query, const Duration(seconds: 45), loader);
 
   Future<List<SearchUser>> browseAllUsers(
     Future<List<SearchUser>> Function() loader,
@@ -187,9 +190,32 @@ class SearchUser {
       username: _asString(json['username']),
       avatarUrl: _asNullableString(json['avatarUrl']),
       isVerified: _asBool(json['isVerified']),
-      followerCount: _asInt(json['followerCount']),
     );
   }
+
+  SearchUser withFollowerCount(int count) => SearchUser(
+        id: id,
+        username: username,
+        avatarUrl: avatarUrl,
+        isVerified: isVerified,
+        followerCount: count,
+      );
+}
+
+Future<List<SearchUser>> _withCanonicalFollowerCounts(
+  FirebaseFirestore firestore,
+  List<SearchUser> users,
+) {
+  return Future.wait(
+    users.map((user) async {
+      final count = await firestore
+          .collection('follows')
+          .where('followedUserId', isEqualTo: user.id)
+          .count()
+          .get();
+      return user.withFollowerCount(count.count ?? 0);
+    }),
+  );
 }
 
 class SearchPost {
@@ -250,94 +276,95 @@ class SearchHashtag {
 // Search users by name or username
 final searchUsersProvider = FutureProvider.autoDispose
     .family<List<SearchUser>, String>((ref, query) async {
-      if (query.isEmpty) return [];
+  if (query.isEmpty) return [];
 
-      final firestore = ref.watch(firestoreProvider);
-      final cache = ref.watch(searchQueryCacheProvider);
-      final lowerQuery = query.trim().toLowerCase();
+  final firestore = ref.watch(firestoreProvider);
+  final cache = ref.watch(searchQueryCacheProvider);
+  final lowerQuery = query.trim().toLowerCase();
 
-      return cache.users(lowerQuery, () async {
-        try {
-          var snapshot = await firestore
-              .collection('users')
-              .where('isPrivate', isEqualTo: false)
-              .where('usernameLower', isGreaterThanOrEqualTo: lowerQuery)
-              .where('usernameLower', isLessThan: '$lowerQuery\uf8ff')
-              .limit(20)
-              .get();
+  return cache.users(lowerQuery, () async {
+    try {
+      var snapshot = await firestore
+          .collection('users')
+          .where('isPrivate', isEqualTo: false)
+          .where('usernameLower', isGreaterThanOrEqualTo: lowerQuery)
+          .where('usernameLower', isLessThan: '$lowerQuery\uf8ff')
+          .limit(20)
+          .get();
 
-          if (snapshot.docs.isEmpty) {
-            snapshot = await firestore
-                .collection('users')
-                .where('usernameLower', isGreaterThanOrEqualTo: lowerQuery)
-                .where('usernameLower', isLessThan: '$lowerQuery\uf8ff')
-                .limit(20)
-                .get();
-          }
+      if (snapshot.docs.isEmpty) {
+        snapshot = await firestore
+            .collection('users')
+            .where('usernameLower', isGreaterThanOrEqualTo: lowerQuery)
+            .where('usernameLower', isLessThan: '$lowerQuery\uf8ff')
+            .limit(20)
+            .get();
+      }
 
-          return snapshot.docs
-              .where((doc) => (doc.data()['isPrivate'] as bool?) != true)
-              .map((doc) => SearchUser.fromJson(doc.data(), doc.id))
-              .toList(growable: false);
-        } on FirebaseException catch (error, stackTrace) {
-          developer.log(
-            'searchUsersProvider query failed for "$lowerQuery"',
-            name: 'search_provider',
-            error: error,
-            stackTrace: stackTrace,
-          );
-          return const <SearchUser>[];
-        }
-      });
-    });
+      final users = snapshot.docs
+          .where((doc) => (doc.data()['isPrivate'] as bool?) != true)
+          .map((doc) => SearchUser.fromJson(doc.data(), doc.id))
+          .toList(growable: false);
+      return _withCanonicalFollowerCounts(firestore, users);
+    } on FirebaseException catch (error, stackTrace) {
+      developer.log(
+        'searchUsersProvider query failed for "$lowerQuery"',
+        name: 'search_provider',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return const <SearchUser>[];
+    }
+  });
+});
 
 // Search posts by content
 final searchPostsProvider = FutureProvider.autoDispose
     .family<List<SearchPost>, String>((ref, query) async {
-      if (query.isEmpty) return [];
+  if (query.isEmpty) return [];
 
-      final firestore = ref.watch(firestoreProvider);
-      final cache = ref.watch(searchQueryCacheProvider);
-      final normalizedQuery = query.trim().toLowerCase();
+  final firestore = ref.watch(firestoreProvider);
+  final cache = ref.watch(searchQueryCacheProvider);
+  final normalizedQuery = query.trim().toLowerCase();
 
-      return cache.posts(normalizedQuery, () async {
-        final snapshot = await firestore
-            .collection('posts')
-            .where('tags', arrayContains: normalizedQuery)
-            .orderBy('createdAt', descending: true)
-            .limit(20)
-            .get();
+  return cache.posts(normalizedQuery, () async {
+    final snapshot = await firestore
+        .collection('posts')
+        .where('tags', arrayContains: normalizedQuery)
+        .orderBy('createdAt', descending: true)
+        .limit(20)
+        .get();
 
-        return snapshot.docs
-            .map((doc) => SearchPost.fromJson(doc.data(), doc.id))
-            .toList(growable: false);
-      });
-    });
+    return snapshot.docs
+        .map((doc) => SearchPost.fromJson(doc.data(), doc.id))
+        .toList(growable: false);
+  });
+});
 
 // Search hashtags
 final searchHashtagsProvider = FutureProvider.autoDispose
     .family<List<SearchHashtag>, String>((ref, query) async {
-      if (query.isEmpty) return [];
+  if (query.isEmpty) return [];
 
-      final firestore = ref.watch(firestoreProvider);
-      final cache = ref.watch(searchQueryCacheProvider);
-      final lowerQuery = query.toLowerCase().replaceAll('#', '');
+  final firestore = ref.watch(firestoreProvider);
+  final cache = ref.watch(searchQueryCacheProvider);
+  final lowerQuery = query.toLowerCase().replaceAll('#', '');
 
-      return cache.hashtags(lowerQuery, () async {
-        final snapshot = await firestore
-            .collection('hashtags')
-            .where('hashtag', isGreaterThanOrEqualTo: lowerQuery)
-            .where('hashtag', isLessThan: '${lowerQuery}z')
-            .orderBy('hashtag')
-            .orderBy('postCount', descending: true)
-            .limit(10)
-            .get();
+  return cache.hashtags(lowerQuery, () async {
+    final snapshot = await firestore
+        .collection('hashtags')
+        .where('hashtag', isGreaterThanOrEqualTo: lowerQuery)
+        .where('hashtag', isLessThan: '${lowerQuery}z')
+        .orderBy('hashtag')
+        .orderBy('postCount', descending: true)
+        .limit(10)
+        .get();
 
-        return snapshot.docs
-            .map((doc) => SearchHashtag.fromJson(doc.data(), doc.id))
-            .toList(growable: false);
-      });
-    });
+    return snapshot.docs
+        .map((doc) => SearchHashtag.fromJson(doc.data(), doc.id))
+        .toList(growable: false);
+  });
+});
 
 /// Returns the 50 most-recently joined users — shown on the People tab before
 /// the user has typed anything.
@@ -352,32 +379,29 @@ final browseAllUsersProvider = FutureProvider.autoDispose<List<SearchUser>>((
         .orderBy('createdAt', descending: true)
         .limit(50)
         .get();
-    return snapshot.docs
+    final users = snapshot.docs
         .map((doc) => SearchUser.fromJson(doc.data(), doc.id))
         .toList(growable: false);
+    return _withCanonicalFollowerCounts(firestore, users);
   });
 });
 
 // Trending hashtags
 final trendingHashtagsProvider =
     FutureProvider.autoDispose<List<SearchHashtag>>((ref) async {
-      final firestore = ref.watch(firestoreProvider);
-      final cache = ref.watch(searchQueryCacheProvider);
+  final firestore = ref.watch(firestoreProvider);
+  final cache = ref.watch(searchQueryCacheProvider);
 
-      return cache.trendingHashtags(() async {
-        final snapshot = await firestore
-            .collection('hashtags')
-            .orderBy('postCount', descending: true)
-            .orderBy('lastUsedAt', descending: true)
-            .limit(20)
-            .get();
+  return cache.trendingHashtags(() async {
+    final snapshot = await firestore
+        .collection('hashtags')
+        .orderBy('postCount', descending: true)
+        .orderBy('lastUsedAt', descending: true)
+        .limit(20)
+        .get();
 
-        return snapshot.docs
-            .map((doc) => SearchHashtag.fromJson(doc.data(), doc.id))
-            .toList(growable: false);
-      });
-    });
-
-
-
-
+    return snapshot.docs
+        .map((doc) => SearchHashtag.fromJson(doc.data(), doc.id))
+        .toList(growable: false);
+  });
+});
