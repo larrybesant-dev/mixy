@@ -1,6 +1,8 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+const cameraViewerPermissionFunctionRegion = 'us-central1';
+
 abstract class CameraViewerPermissionService {
   Future<void> setViewerPermission({
     required String roomId,
@@ -35,6 +37,6 @@ class CloudFunctionCameraViewerPermissionService
 final cameraViewerPermissionServiceProvider =
     Provider<CameraViewerPermissionService>((ref) {
   return CloudFunctionCameraViewerPermissionService(
-    FirebaseFunctions.instanceFor(region: 'us-east1'),
+    FirebaseFunctions.instanceFor(region: cameraViewerPermissionFunctionRegion),
   );
 });
