@@ -1520,26 +1520,92 @@ describe("firestore rules", () => {
     const hostDb = testEnv.authenticatedContext("host-1").firestore();
     const otherDb = testEnv.authenticatedContext("user-2").firestore();
 
-    // Self can create request
-    await assertSucceeds(setDoc(doc(userDb, "rooms", "room-mic-1", "mic_access_requests", "mic-req-1"), {
-      id: "mic-req-1", roomId: "room-mic-1", requesterId: "user-1", hostId: "host-1",
-      status: "pending", priority: 1,
-      expiresAt: Timestamp.fromDate(new Date(Date.now() + 60000)),
-      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-    }));
+    for (const queueName of ["mic_access_requests", "micQueue"]) {
+      const requestRef = doc(
+        userDb,
+        "rooms",
+        "room-mic-1",
+        queueName,
+        "mic-req-1",
+      );
+      const requestPayload = {
+        id: "mic-req-1",
+        roomId: "room-mic-1",
+        requesterId: "user-1",
+        hostId: "host-1",
+        status: "pending",
+        priority: 1,
+        expiresAt: Timestamp.fromDate(new Date(Date.now() + 60000)),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        requesterDisplayName: "User One",
+        requesterAvatarUrl: null,
+        requesterRankTier: 0,
+        requesterDiamondLevel: 0,
+        requestSource: "hand_raise",
+      };
 
-    // Cannot spoof another user's requesterId
-    await assertFails(setDoc(doc(otherDb, "rooms", "room-mic-1", "mic_access_requests", "mic-req-bad"), {
-      id: "mic-req-bad", roomId: "room-mic-1", requesterId: "user-1", hostId: "host-1",
-      status: "pending", priority: 2,
-      expiresAt: Timestamp.fromDate(new Date(Date.now() + 60000)),
-      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-    }));
+      // Self can create, cancel with expiresAt, and requeue the stable document.
+      await assertSucceeds(setDoc(requestRef, requestPayload));
+      await assertSucceeds(updateDoc(requestRef, {
+        status: "cancelled",
+        expiresAt: Timestamp.now(),
+        updatedAt: serverTimestamp(),
+      }));
+      await assertSucceeds(setDoc(requestRef, {
+        ...requestPayload,
+        priority: 2,
+        expiresAt: Timestamp.fromDate(new Date(Date.now() + 120000)),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }, {merge: true}));
 
-    // Host can update status
-    await assertSucceeds(updateDoc(doc(hostDb, "rooms", "room-mic-1", "mic_access_requests", "mic-req-1"), {
-      status: "approved", updatedAt: serverTimestamp(),
-    }));
+      // A pending requester may supersede, but cannot reprioritize themselves.
+      await assertSucceeds(updateDoc(requestRef, {
+        status: "superseded",
+        expiresAt: Timestamp.now(),
+        updatedAt: serverTimestamp(),
+      }));
+      await assertSucceeds(setDoc(requestRef, {
+        ...requestPayload,
+        priority: 3,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }, {merge: true}));
+      await assertFails(updateDoc(requestRef, {
+        priority: 0,
+        updatedAt: serverTimestamp(),
+      }));
+      await assertFails(updateDoc(requestRef, {
+        hostId: "attacker-1",
+        updatedAt: serverTimestamp(),
+      }));
+
+      // Cannot spoof another user's requesterId.
+      await assertFails(setDoc(doc(
+        otherDb,
+        "rooms",
+        "room-mic-1",
+        queueName,
+        "mic-req-bad",
+      ), {
+        ...requestPayload,
+        id: "mic-req-bad",
+        requesterId: "user-1",
+      }));
+
+      // Host can update status.
+      await assertSucceeds(updateDoc(doc(
+        hostDb,
+        "rooms",
+        "room-mic-1",
+        queueName,
+        "mic-req-1",
+      ), {
+        status: "approved",
+        updatedAt: serverTimestamp(),
+      }));
+    }
   });
 
   it("enforces room policies host-only write", async () => {
