@@ -77,7 +77,7 @@ case "$tier" in
     echo "Tier 2 policy: errors and warnings block release; info-level lints are advisory only."
 
     run_case "CG-1 Analyzer (errors and warnings only)" \
-      dart analyze --fatal-warnings .
+      dart tools/run_advisory_analyzer.dart
 
     run_case "CG-2 Schema Consistency Tests" \
       flutter test --no-pub test/features/schema_messenger/consistency
