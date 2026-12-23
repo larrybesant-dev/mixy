@@ -101,8 +101,6 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
   MicAccessController get _micAccess => _cachedMicAccess!;
   RoomRepository get _roomRepository => _cachedRoomRepository!;
   RoomPolicyController get _roomPolicy => _cachedRoomPolicy!;
-  CameraViewerPermissionService get _camPermissions =>
-      _cachedCamPermissions!;
   FirebaseFirestore get _firestore => _cachedFirestore!;
   _RoomSessionState get _session {
     final cached = _cachedSession;
@@ -119,7 +117,6 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
   MicAccessController? _cachedMicAccess;
   RoomRepository? _cachedRoomRepository;
   RoomPolicyController? _cachedRoomPolicy;
-  CameraViewerPermissionService? _cachedCamPermissions;
   _RoomSessionState? _cachedSession;
   FirebaseFirestore? _cachedFirestore;
 
@@ -247,7 +244,6 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
     _cachedMicAccess = ref.read(micAccessControllerProvider);
     _cachedRoomRepository = ref.read(roomRepositoryProvider);
     _cachedRoomPolicy = ref.read(roomPolicyControllerProvider);
-    _cachedCamPermissions = ref.read(cameraViewerPermissionServiceProvider);
     _cachedSession = ref.read(_roomSessionStateProvider(roomId));
     _cachedFirestore = ref.read(roomFirestoreProvider);
 
@@ -2169,7 +2165,7 @@ class RoomController extends AutoDisposeFamilyNotifier<RoomState, String> {
         'Only the camera owner or room host can manage viewers.',
       );
     }
-    await _camPermissions.setViewerPermission(
+    await ref.read(cameraViewerPermissionServiceProvider).setViewerPermission(
       roomId: arg,
       ownerUserId: normalizedOwnerUserId,
       viewerUserId: normalizedViewerUserId,

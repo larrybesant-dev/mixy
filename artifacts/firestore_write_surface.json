@@ -2963,28 +2963,28 @@
     },
     {
       "file": "lib/features/room/room_controller.dart",
-      "line": 340,
+      "line": 336,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/features/room/room_controller.dart",
-      "line": 982,
+      "line": 978,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/features/room/room_controller.dart",
-      "line": 998,
+      "line": 994,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
     },
     {
       "file": "lib/features/room/room_controller.dart",
-      "line": 1138,
+      "line": 1134,
       "operation": "add",
       "collections": [],
       "inferredPath": "(unknown)"
