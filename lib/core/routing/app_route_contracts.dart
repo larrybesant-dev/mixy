@@ -9,6 +9,8 @@ class AppRouteSegments {
   static const String profileCreateGroup = 'create-group';
   static const String profileManageTopEight = 'manage-top-8';
   static const String profilePendingRequests = 'pending-requests';
+  static const String profileWallet = 'wallet';
+  static const String profileReferrals = 'referrals';
 }
 
 class AppRouteLocations {
@@ -18,6 +20,8 @@ class AppRouteLocations {
   static const String explore = '/home/explore';
   static const String manageTopEight = '/profile/manage-top-8';
   static const String pendingRequests = '/profile/pending-requests';
+  static const String wallet = '/profile/wallet';
+  static const String referrals = '/profile/referrals';
   static const String whisper = '/whisper';
 
   static String group(String groupId) =>

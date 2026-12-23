@@ -29,6 +29,8 @@ import 'package:mixvy/features/groups/screens/groups_screen.dart';
 import 'package:mixvy/features/posts/screens/create_post_screen.dart';
 import 'package:mixvy/features/posts/screens/post_comments_screen.dart';
 import 'package:mixvy/features/payments/payments_screen.dart';
+import 'package:mixvy/features/payments/wallet_screen.dart';
+import 'package:mixvy/features/payments/referrals_screen.dart';
 import 'package:mixvy/features/payments/vip_screen.dart';
 import 'package:mixvy/features/payments/screens/admin_entitlement_viewer_screen.dart';
 import 'package:mixvy/features/profile/edit_profile_screen.dart';
@@ -177,6 +179,8 @@ bool _isTargetedProfileDeepLink(String path) {
       path != '/profile/manage-top-8' &&
       path != '/profile/groups' &&
       path != '/profile/payments' &&
+      path != '/profile/wallet' &&
+      path != '/profile/referrals' &&
       path != '/profile/vip' &&
       path != '/profile/account' &&
       path != '/profile/about' &&
@@ -718,6 +722,22 @@ final routerProvider = Provider<GoRouter>((ref) {
                     initialIndex: 5,
                     content: AppInfoScreen(),
                   )),
+          GoRoute(
+            path: AppRouteSegments.profileWallet,
+            name: 'wallet',
+            builder: (context, state) => const _CustomShell(
+              initialIndex: 5,
+              content: WalletScreen(),
+            ),
+          ),
+          GoRoute(
+            path: AppRouteSegments.profileReferrals,
+            name: 'referrals',
+            builder: (context, state) => const _CustomShell(
+              initialIndex: 5,
+              content: ReferralsScreen(),
+            ),
+          ),
           GoRoute(
             path: 'payments',
             name: 'payments',

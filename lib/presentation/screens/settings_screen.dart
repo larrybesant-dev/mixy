@@ -301,8 +301,19 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
 
+            const SizedBox(height: 24),
+            _SettingsGroupLabel('WALLET & REWARDS'),
+            _SettingsTile(
+              icon: Icons.account_balance_wallet_outlined,
+              label: 'Wallet',
+              onTap: () => context.go('/profile/wallet'),
+            ),
+            _SettingsTile(
+              icon: Icons.group_add_outlined,
+              label: 'Referrals',
+              onTap: () => context.go('/profile/referrals'),
+            ),
             if (kPaymentsEnabled) ...[
-              const SizedBox(height: 24),
               _SettingsGroupLabel('PAYMENTS'),
               _SettingsTile(
                 icon: Icons.credit_card_outlined,

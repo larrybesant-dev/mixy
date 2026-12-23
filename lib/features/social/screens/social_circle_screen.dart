@@ -7,10 +7,12 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:mixvy/core/layout/app_layout.dart';
 import 'package:mixvy/core/theme.dart';
 import 'package:mixvy/features/feed/providers/feed_providers.dart';
+import 'package:mixvy/features/follow/providers/follow_provider.dart';
 import 'package:mixvy/features/social/providers/social_providers.dart';
 import 'package:mixvy/features/social/widgets/social_room_card.dart';
 import 'package:mixvy/models/user_model.dart';
 import 'package:mixvy/shared/widgets/app_page_scaffold.dart';
+import 'package:mixvy/shared/widgets/async_state_view.dart';
 
 class SocialCircleScreen extends ConsumerWidget {
   const SocialCircleScreen({super.key});
@@ -84,8 +86,23 @@ class SocialCircleScreen extends ConsumerWidget {
             ),
           ),
           liveFollowingAsync.when(
-            loading: () => const SliverToBoxAdapter(child: _ShimmerStrip()),
-            error: (__, _) => const SliverToBoxAdapter(child: SizedBox()),
+            loading: () => SliverToBoxAdapter(
+              child: SizedBox(
+                height: 150,
+                child: AppBoundedLoadingView(
+                  fallbackContext: 'live rooms from your circle',
+                  label: 'Loading live rooms',
+                  onRetry: () => ref.invalidate(roomsStreamProvider),
+                ),
+              ),
+            ),
+            error: (error, _) => SliverToBoxAdapter(
+              child: AppErrorView(
+                error: error,
+                fallbackContext: 'Live rooms unavailable.',
+                onRetry: () => ref.invalidate(roomsStreamProvider),
+              ),
+            ),
             data: (rooms) {
               if (rooms.isEmpty) {
                 return SliverToBoxAdapter(
@@ -133,8 +150,25 @@ class SocialCircleScreen extends ConsumerWidget {
             ),
           ),
           followingUsersAsync.when(
-            loading: () => const SliverToBoxAdapter(child: _ShimmerList()),
-            error: (__, _) => const SliverToBoxAdapter(child: SizedBox()),
+            loading: () => SliverToBoxAdapter(
+              child: SizedBox(
+                height: 150,
+                child: AppBoundedLoadingView(
+                  fallbackContext: 'people you follow',
+                  label: 'Loading your circle',
+                  onRetry: () =>
+                      ref.invalidate(rawFollowGraphStreamProvider(uid)),
+                ),
+              ),
+            ),
+            error: (error, _) => SliverToBoxAdapter(
+              child: AppErrorView(
+                error: error,
+                fallbackContext: 'Your circle is unavailable.',
+                onRetry: () =>
+                    ref.invalidate(rawFollowGraphStreamProvider(uid)),
+              ),
+            ),
             data: (users) {
               if (users.isEmpty) {
                 return SliverToBoxAdapter(
@@ -182,8 +216,23 @@ class SocialCircleScreen extends ConsumerWidget {
             ),
           ),
           newMembersAsync.when(
-            loading: () => const SliverToBoxAdapter(child: _ShimmerList()),
-            error: (__, _) => const SliverToBoxAdapter(child: SizedBox()),
+            loading: () => SliverToBoxAdapter(
+              child: SizedBox(
+                height: 150,
+                child: AppBoundedLoadingView(
+                  fallbackContext: 'Social discovery',
+                  label: 'Finding recently active people',
+                  onRetry: () => ref.invalidate(newMembersStreamProvider),
+                ),
+              ),
+            ),
+            error: (error, _) => SliverToBoxAdapter(
+              child: AppErrorView(
+                error: error,
+                fallbackContext: 'Social discovery is unavailable.',
+                onRetry: () => ref.invalidate(newMembersStreamProvider),
+              ),
+            ),
             data: (users) {
               if (isWideLayout) {
                 return SliverPadding(
@@ -629,52 +678,5 @@ class _EmptyCard extends StatelessWidget {
     );
   }
 
-
-
 }
 
-class _ShimmerStrip extends StatelessWidget {
-  const _ShimmerStrip();
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 180,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: List.generate(
-          3,
-          (i) => Container(
-            width: 160,
-            margin: const EdgeInsets.only(left: 16),
-            decoration: BoxDecoration(
-              color: VelvetNoir.surfaceHigh,
-              borderRadius: BorderRadius.circular(16),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ShimmerList extends StatelessWidget {
-  const _ShimmerList();
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: List.generate(
-        3,
-        (i) => Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          height: 78,
-          decoration: BoxDecoration(
-            color: VelvetNoir.surfaceHigh,
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-      ),
-    );
-  }
-}
