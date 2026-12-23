@@ -11,6 +11,8 @@ import 'package:mixvy/services/connection_recovery_handler.dart';
 import 'package:mixvy/services/diagnostic_logger.dart';
 import '../core/streams/stream_lifecycle_manager.dart';
 import '../observability/webrtc_latency_tracker.dart';
+import 'device_prefs_service.dart';
+import 'media_device_constraints.dart';
 import 'outgoing_audio_gain.dart';
 
 @visibleForTesting
@@ -33,6 +35,7 @@ class WebRtcRoomService extends RtcRoomService
   final String _localUserId;
   final String _connectionId;
   final WebRtcLatencyTracker _latencyTracker;
+  final DevicePrefsService _devicePrefs = DevicePrefsService();
 
   WebRtcRoomService({
     required FirebaseFirestore firestore,
@@ -1235,14 +1238,10 @@ class WebRtcRoomService extends RtcRoomService
     _log('enableVideo: $enabled');
     if (enabled) {
       if (_localStream == null) {
-        final Map<String, dynamic> constraints = {
-          'audio': publishMicrophoneTrack,
-          'video': {
-            'facingMode': 'user',
-            'width': {'ideal': 1280},
-            'height': {'ideal': 720},
-          },
-        };
+        final constraints = await _preferredMediaConstraints(
+          video: true,
+          audio: publishMicrophoneTrack,
+        );
         try {
           _localStream = await navigator.mediaDevices.getUserMedia(constraints);
           _log('Successfully acquired local stream.');
@@ -1266,8 +1265,9 @@ class WebRtcRoomService extends RtcRoomService
         final videoTracks = _localStream!.getVideoTracks();
         if (videoTracks.isEmpty || videoTracks.any((t) => t.enabled == false)) {
           _log('Video track missing or ended. Re-acquiring...');
-          final videoStream =
-              await navigator.mediaDevices.getUserMedia({'video': true});
+          final videoStream = await navigator.mediaDevices.getUserMedia(
+            await _preferredMediaConstraints(video: true, audio: false),
+          );
           final newTrack = videoStream.getVideoTracks().first;
           await _localStream!.addTrack(newTrack);
         } else {
@@ -1345,6 +1345,65 @@ class WebRtcRoomService extends RtcRoomService
       }
       await _syncSignalingBroadcastState();
     }
+    onLocalVideoCaptureChanged?.call();
+  }
+
+  Future<Map<String, dynamic>> _preferredMediaConstraints({
+    required bool video,
+    required bool audio,
+  }) async {
+    final preferredCameraId =
+        video ? await _devicePrefs.getPreferredCameraId() : null;
+    final preferredMicId =
+        audio ? await _devicePrefs.getPreferredMicId() : null;
+    return buildPreferredMediaConstraints(
+      video: video,
+      audio: audio,
+      cameraDeviceId: preferredCameraId,
+      microphoneDeviceId: preferredMicId,
+    );
+  }
+
+  @override
+  bool get supportsCameraSwitch => true;
+
+  @override
+  Future<void> switchCamera() async {
+    if (!_localVideoCapturing || _localStream == null) {
+      throw StateError('Turn on video before switching cameras.');
+    }
+
+    final devices = await navigator.mediaDevices.enumerateDevices();
+    final cameras =
+        devices.where((device) => device.kind == 'videoinput').toList();
+    if (cameras.length < 2) {
+      throw StateError('No alternate camera is available.');
+    }
+
+    final currentId = await _devicePrefs.getPreferredCameraId();
+    final currentIndex =
+        cameras.indexWhere((device) => device.deviceId == currentId);
+    final nextCamera = cameras[(currentIndex + 1) % cameras.length];
+    final replacementStream = await navigator.mediaDevices.getUserMedia(
+      buildPreferredMediaConstraints(
+        video: true,
+        audio: false,
+        cameraDeviceId: nextCamera.deviceId,
+      ),
+    );
+    final replacementTrack = replacementStream.getVideoTracks().first;
+
+    for (final pc in _pcs.values) {
+      final transceiver = await _videoTransceiver(pc);
+      await transceiver?.sender.replaceTrack(replacementTrack);
+    }
+    for (final oldTrack in _localStream!.getVideoTracks()) {
+      await _localStream!.removeTrack(oldTrack);
+      await oldTrack.stop();
+    }
+    await _localStream!.addTrack(replacementTrack);
+    _localRenderer?.srcObject = _localStream;
+    await _devicePrefs.setPreferredCameraId(nextCamera.deviceId);
     onLocalVideoCaptureChanged?.call();
   }
 
@@ -1629,10 +1688,8 @@ class WebRtcRoomService extends RtcRoomService
       {required bool video, required bool audio}) async {
     _log('Ensuring device access: video=$video, audio=$audio');
     try {
-      final Map<String, dynamic> constraints = {
-        'audio': audio,
-        'video': video ? {'facingMode': 'user'} : false,
-      };
+      final constraints =
+          await _preferredMediaConstraints(video: video, audio: audio);
       final stream = await navigator.mediaDevices.getUserMedia(constraints);
       for (var track in stream.getTracks()) {
         await track.stop();

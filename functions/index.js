@@ -3269,6 +3269,72 @@ exports.generateTurnCredentials = onCall({
   secrets: [METERED_API_KEY],
 }, async (request) => generateTurnCredentialsHandler(request));
 
+async function setCameraViewerPermissionHandler(request, deps = {}) {
+  const actorId = requireAuth(request);
+  const roomId = parseIdField(request.data?.roomId, "roomId");
+  const ownerUserId = parseIdField(
+    request.data?.ownerUserId,
+    "ownerUserId",
+  );
+  const viewerUserId = parseIdField(
+    request.data?.viewerUserId,
+    "viewerUserId",
+  );
+  const approved = request.data?.approved;
+  if (typeof approved !== "boolean") {
+    throw new HttpsError(
+      "invalid-argument",
+      "approved must be a boolean.",
+    );
+  }
+
+  const firestore = deps.firestore || db;
+  const roomRef = firestore.collection("rooms").doc(roomId);
+  const [roomSnap, ownerParticipant, viewerParticipant] = await Promise.all([
+    roomRef.get(),
+    roomRef.collection("participants").doc(ownerUserId).get(),
+    roomRef.collection("participants").doc(viewerUserId).get(),
+  ]);
+  if (!roomSnap.exists) {
+    throw new HttpsError("not-found", "Room not found.");
+  }
+  if (!ownerParticipant.exists || !viewerParticipant.exists) {
+    throw new HttpsError(
+      "failed-precondition",
+      "Camera owner and viewer must be room participants.",
+    );
+  }
+
+  const room = roomSnap.data() || {};
+  const managers = new Set([
+    room.hostId,
+    room.ownerId,
+    ...(Array.isArray(room.coHosts) ? room.coHosts : []),
+    ...(Array.isArray(room.adminUserIds) ? room.adminUserIds : []),
+  ].filter((value) => typeof value === "string" && value.trim()));
+  if (actorId !== ownerUserId && !managers.has(actorId)) {
+    throw new HttpsError(
+      "permission-denied",
+      "Only the camera owner or a room manager can manage viewers.",
+    );
+  }
+
+  const permissionRef = firestore
+    .collection("userCamPermissions")
+    .doc(ownerUserId);
+  await permissionRef.set({
+    allowedViewers: approved ?
+      admin.firestore.FieldValue.arrayUnion(viewerUserId) :
+      admin.firestore.FieldValue.arrayRemove(viewerUserId),
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  }, {merge: true});
+  return {success: true, approved};
+}
+
+exports.setCameraViewerPermission = onCall(
+  async (request) => setCameraViewerPermissionHandler(request),
+);
+
 async function requestCashOutHandler(request, deps = {}) {
   const userId = requireAuth(request);
   await enforceRateLimit("requestCashOut", userId);
@@ -6441,4 +6507,5 @@ exports.__testing = {
   claimSpeedDatingMatch,
   blockedUserIdsFromRows,
   joinSpeedDatingQueueHandler,
+  setCameraViewerPermissionHandler,
 };
