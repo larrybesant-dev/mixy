@@ -360,13 +360,20 @@ class _MixVyLoginScreenState extends ConsumerState<MixVyLoginScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Where chemistry meets connection.',
-              style: GoogleFonts.playfairDisplay(
-                color: _onSurface,
-                fontSize: context.isExpandedLayout ? 52 : 34,
-                fontWeight: FontWeight.w700,
-                height: 1.04,
+            Semantics(
+              key: const Key('login-heading'),
+              label: 'Where chemistry meets connection.',
+              header: true,
+              headingLevel: 1,
+              excludeSemantics: true,
+              child: Text(
+                'Where chemistry meets connection.',
+                style: GoogleFonts.playfairDisplay(
+                  color: _onSurface,
+                  fontSize: context.isExpandedLayout ? 52 : 34,
+                  fontWeight: FontWeight.w700,
+                  height: 1.04,
+                ),
               ),
             ),
             const SizedBox(height: 10),
