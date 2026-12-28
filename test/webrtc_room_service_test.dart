@@ -129,6 +129,10 @@ void main() {
       );
 
       await service.dispose();
+
+      final session =
+          await firestore.collection('webrtc_sessions').doc('room-a').get();
+      expect(session.data()?['active'], isFalse);
     });
 
     test(

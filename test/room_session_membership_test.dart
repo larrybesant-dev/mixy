@@ -151,5 +151,36 @@ void main() {
       expect((await roomRef.collection('participants').get()).docs, isEmpty);
       expect((await roomRef.collection('members').get()).docs, isEmpty);
     });
+
+    test('host leave ends the room', () async {
+      final firestore = FakeFirebaseFirestore();
+      final service = _service(firestore);
+      final roomRef = firestore.collection('rooms').doc('room-host');
+
+      await roomRef.set({
+        'hostId': 'host-1',
+        'ownerId': 'host-1',
+        'isLive': true,
+        'stageUserIds': <String>['host-1'],
+        'audienceUserIds': <String>[],
+        'participantAvatarUrlsById': <String, String>{},
+        'memberCount': 1,
+      });
+      await roomRef.collection('participants').doc('host-1').set({
+        'userId': 'host-1',
+        'role': 'host',
+      });
+      await roomRef.collection('members').doc('host-1').set({
+        'userId': 'host-1',
+        'role': 'owner',
+      });
+
+      await service.leaveRoom(roomId: 'room-host', userId: 'host-1');
+
+      final room = (await roomRef.get()).data()!;
+      expect(room['isLive'], isFalse);
+      expect(room['endedAt'], isNotNull);
+      expect(room['memberCount'], 0);
+    });
   });
 }

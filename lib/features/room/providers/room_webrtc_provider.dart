@@ -98,9 +98,10 @@ final roomWebRTCProvider =
 class RoomWebRTCNotifier extends StateNotifier<RoomWebRTCState?> {
   final Ref ref;
   final String roomId;
+  late final Future<void> _initialization;
 
   RoomWebRTCNotifier(this.ref, this.roomId) : super(null) {
-    _initialize();
+    _initialization = _initialize();
   }
 
   Future<void> _initialize() async {
@@ -137,7 +138,8 @@ class RoomWebRTCNotifier extends StateNotifier<RoomWebRTCState?> {
       state = state?.copyWith(isConnected: false);
 
       // Trigger recovery handler with reconnection logic
-      final recoveryNotifier = ref.read(connectionRecoveryProvider.notifier);
+      final recoveryNotifier =
+          ref.read(connectionRecoveryProvider(roomId).notifier);
 
       // Define what "reconnect" means: attempt to re-establish the connection
       // by calling joinRoom again on the service
@@ -249,11 +251,15 @@ class RoomWebRTCNotifier extends StateNotifier<RoomWebRTCState?> {
   }
 
   Future<void> joinAsAudience() async {
-    if (state?.service == null) return;
-
     try {
+      await _initialization;
+      final service = state?.service;
+      if (service == null) {
+        throw StateError(
+          state?.error ?? 'RTC service is unavailable for room $roomId.',
+        );
+      }
       await _ensureJoinedChannel();
-      final service = state!.service!;
       state = state?.copyWith(
         isConnected: true,
         isLocalVideoCapturing: service.isLocalVideoCapturing,
@@ -261,6 +267,7 @@ class RoomWebRTCNotifier extends StateNotifier<RoomWebRTCState?> {
       );
     } catch (e) {
       state = state?.copyWith(error: 'Failed to join: $e');
+      rethrow;
     }
   }
 

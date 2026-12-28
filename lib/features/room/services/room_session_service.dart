@@ -558,6 +558,11 @@ class RoomSessionService {
         'participantAvatarUrlsById': avatarUrlsById,
         'memberCount': audienceIds.length + stageIds.length,
         'updatedAt': FieldValue.serverTimestamp(),
+        if (_asString(roomData['hostId']) == normalizedUserId ||
+            _asString(roomData['ownerId']) == normalizedUserId) ...{
+          'isLive': false,
+          'endedAt': FieldValue.serverTimestamp(),
+        },
       };
       tx.set(
         roomRef,

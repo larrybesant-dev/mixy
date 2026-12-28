@@ -93,6 +93,19 @@ void main() {
       expect(state.error, isNull);
     });
 
+    test('auth normalizes email without changing password bytes', () async {
+      final controller = container.read(authControllerProvider.notifier);
+
+      await controller.login('  test@example.com  ', ' password ');
+
+      verify(
+        () => mockAuth.signInWithEmailAndPassword(
+          email: 'test@example.com',
+          password: ' password ',
+        ),
+      ).called(1);
+    });
+
     test('logout clears user state', () async {
       final controller = container.read(authControllerProvider.notifier);
       await controller.login('test@example.com', 'password');

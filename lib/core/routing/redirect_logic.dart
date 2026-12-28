@@ -15,6 +15,11 @@ String initialRouterLocation(String platformRouteName) {
   return '$path$query$fragment';
 }
 
+bool isWatchOnlyRoomPreview(Uri uri) {
+  return uri.path.startsWith('/rooms/room/') &&
+      uri.queryParameters['preview'] == '1';
+}
+
 RedirectEvaluation evaluateAppRedirectWithReason({
   required String matchedLocation,
   required String? uid,

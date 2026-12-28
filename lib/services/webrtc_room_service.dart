@@ -1764,6 +1764,15 @@ class WebRtcRoomService extends RtcRoomService
         for (var doc in candidates.docs) {
           await doc.reference.delete();
         }
+
+        final remainingParticipants =
+            await sessionRef.collection('participants').limit(1).get();
+        if (remainingParticipants.docs.isEmpty) {
+          await sessionRef.set({
+            'active': false,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        }
       } catch (e) {
         _log('Failed to clean up signaling: $e');
       }

@@ -20,6 +20,7 @@ import '../../../core/providers/firebase_providers.dart';
 import '../../../core/layout/app_layout.dart';
 import '../../../services/connection_recovery_handler.dart';
 import '../../../core/flags/feature_flags.dart';
+import '../../../shared/widgets/guest_auth_gate.dart';
 import 'room_management_modal.dart';
 import '../room_controller.dart';
 import '../room_permissions.dart';
@@ -60,6 +61,36 @@ const double liveRoomChatAutoScrollThreshold = 100;
 
 enum RoomChatFilter { all, room, whispers }
 
+typedef _RoomCleanupCallback = Future<void> Function();
+
+class _RoomLifecycleLogger with DiagnosticLogger {}
+
+final _roomLifecycleLogger = _RoomLifecycleLogger();
+
+@visibleForTesting
+class RoomCleanupCoordinator {
+  final Map<String, Future<void>> _cleanupByRoom = <String, Future<void>>{};
+
+  Future<void> run(String roomId, Future<void> Function() cleanup) {
+    return _cleanupByRoom.putIfAbsent(roomId, cleanup);
+  }
+}
+
+@visibleForTesting
+class LiveRoomBackButton extends StatelessWidget {
+  const LiveRoomBackButton({super.key, required this.onLeave});
+
+  final Future<void> Function() onLeave;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      icon: const Icon(Icons.arrow_back),
+      onPressed: () => unawaited(onLeave()),
+    );
+  }
+}
+
 @visibleForTesting
 bool roomChatFilterIncludes(RoomChatFilter filter, {required bool isWhisper}) {
   return switch (filter) {
@@ -77,6 +108,176 @@ bool shouldAutoScrollRoomChat({
 }) {
   return isInitialLoad ||
       maxScrollExtent - pixels <= liveRoomChatAutoScrollThreshold;
+}
+
+@visibleForTesting
+Future<void> completeRoomJoinAfterMembership({
+  required Future<void> Function() joinRtc,
+  required Future<void> Function() disconnectRtc,
+  required Future<void> Function() leaveMembership,
+  required void Function() resetSession,
+  required void Function() setActiveRoom,
+  required void Function() clearActiveRoom,
+}) async {
+  try {
+    await joinRtc();
+    setActiveRoom();
+  } catch (error, stackTrace) {
+    final rollbackFailures = <String, Object>{};
+
+    try {
+      resetSession();
+    } catch (rollbackError) {
+      rollbackFailures['session'] = rollbackError;
+    }
+    try {
+      clearActiveRoom();
+    } catch (rollbackError) {
+      rollbackFailures['active_room'] = rollbackError;
+    }
+    try {
+      await disconnectRtc();
+    } catch (rollbackError) {
+      rollbackFailures['rtc'] = rollbackError;
+    }
+    try {
+      await leaveMembership();
+    } catch (rollbackError) {
+      rollbackFailures['membership'] = rollbackError;
+    }
+
+    if (rollbackFailures.isNotEmpty) {
+      _roomLifecycleLogger.logError(
+        'RTC join rollback did not complete cleanly',
+        error: error,
+        metadata: {
+          'rollback_failures': rollbackFailures.map(
+            (step, failure) => MapEntry(step, failure.toString()),
+          ),
+        },
+      );
+    }
+    Error.throwWithStackTrace(error, stackTrace);
+  }
+}
+
+@visibleForTesting
+Future<bool> activateGrantedMicSeat({
+  required Future<bool> Function() activateAudio,
+  required Future<void> Function() disableRtcAudio,
+  required Future<void> Function() markParticipantMuted,
+  required Future<void> Function() releaseMic,
+  required void Function() resetLocalAudio,
+}) async {
+  Object? activationError;
+  StackTrace? activationStackTrace;
+  var activated = false;
+  try {
+    activated = await activateAudio();
+  } catch (error, stackTrace) {
+    activationError = error;
+    activationStackTrace = stackTrace;
+  }
+  if (activated) return true;
+
+  final rollbackFailures = <String, Object>{};
+  try {
+    resetLocalAudio();
+  } catch (error) {
+    rollbackFailures['local_audio'] = error;
+  }
+  try {
+    await disableRtcAudio();
+  } catch (error) {
+    rollbackFailures['rtc_audio'] = error;
+  }
+  try {
+    await markParticipantMuted();
+  } catch (error) {
+    rollbackFailures['participant'] = error;
+  }
+  try {
+    await releaseMic();
+  } catch (error) {
+    rollbackFailures['mic_seat'] = error;
+  }
+
+  if (rollbackFailures.isNotEmpty) {
+    _roomLifecycleLogger.logError(
+      'Granted mic seat rollback did not complete cleanly',
+      error: activationError,
+      metadata: {
+        'rollback_failures': rollbackFailures.map(
+          (step, failure) => MapEntry(step, failure.toString()),
+        ),
+      },
+    );
+    throw StateError(
+      'Microphone activation failed and cleanup was incomplete: '
+      '${rollbackFailures.keys.join(', ')}',
+    );
+  }
+  if (activationError != null) {
+    Error.throwWithStackTrace(activationError, activationStackTrace!);
+  }
+  return false;
+}
+
+@visibleForTesting
+Future<void> performRoomCleanup({
+  required void Function() resetSession,
+  required Future<void> Function() abortRecovery,
+  required Future<void> Function() disconnectRtc,
+  required Future<void> Function() leaveMembership,
+  required Future<void> Function() clearViewerPresence,
+  required void Function() clearActiveRoom,
+}) async {
+  final failures = <String, Object>{};
+
+  try {
+    resetSession();
+  } catch (error) {
+    failures['session'] = error;
+  }
+  try {
+    await abortRecovery();
+  } catch (error) {
+    failures['recovery'] = error;
+  }
+  try {
+    await disconnectRtc();
+  } catch (error) {
+    failures['rtc'] = error;
+  }
+  try {
+    await leaveMembership();
+  } catch (error) {
+    failures['membership'] = error;
+  }
+  try {
+    await clearViewerPresence();
+  } catch (error) {
+    failures['viewer_presence'] = error;
+  }
+  try {
+    clearActiveRoom();
+  } catch (error) {
+    failures['active_room'] = error;
+  }
+
+  if (failures.isNotEmpty) {
+    _roomLifecycleLogger.logError(
+      'Room cleanup did not complete cleanly',
+      metadata: {
+        'cleanup_failures': failures.map(
+          (step, failure) => MapEntry(step, failure.toString()),
+        ),
+      },
+    );
+    throw StateError(
+      'Room cleanup was incomplete: ${failures.keys.join(', ')}',
+    );
+  }
 }
 
 class RoomStageBackground extends StatelessWidget {
@@ -355,10 +556,12 @@ int liveRoomAutomaticGridSlotCount(int cameraCount) {
 
 class LiveRoomScreen extends ConsumerStatefulWidget {
   final String roomId;
+  final bool previewOnly;
 
   const LiveRoomScreen({
     super.key,
     required this.roomId,
+    this.previewOnly = false,
   });
 
   @override
@@ -484,6 +687,11 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       const <CameraViewTarget>{};
   String? _cameraViewerPresenceUserId;
   int _cameraViewerPresenceRevision = 0;
+  final RoomCleanupCoordinator _roomCleanupCoordinator =
+      RoomCleanupCoordinator();
+  final Map<String, _RoomCleanupCallback> _roomCleanupCallbacks =
+      <String, _RoomCleanupCallback>{};
+  bool _isLeavingRoom = false;
 
   List<RoomParticipantModel> _projectParticipantsForRoster({
     required List<RoomParticipantModel> participants,
@@ -578,7 +786,19 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
 
   @override
   void dispose() {
-    _clearCameraViewerPresence(roomId: widget.roomId);
+    unawaited(
+      Future<void>.microtask(() async {
+        try {
+          await _cleanupRoomResources(roomId: widget.roomId);
+        } catch (error) {
+          logError(
+            'Room resources could not be fully cleaned up during disposal',
+            error: error,
+            metadata: {'room_id': widget.roomId},
+          );
+        }
+      }),
+    );
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_chatEntriesFeed?.close());
     messageController.dispose();
@@ -591,7 +811,15 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   void didUpdateWidget(covariant LiveRoomScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.roomId != widget.roomId) {
-      _clearCameraViewerPresence(roomId: oldWidget.roomId);
+      final oldRoomCleanup = _cleanupRoomResources(roomId: oldWidget.roomId);
+      unawaited(
+        oldRoomCleanup.whenComplete(
+          () => _roomCleanupCallbacks.remove(oldWidget.roomId),
+        ),
+      );
+      if (!widget.previewOnly && FirebaseAuth.instance.currentUser != null) {
+        _registerRoomCleanup(widget.roomId);
+      }
       _handledCamViewRequestIds.clear();
       unawaited(_chatEntriesFeed?.close());
       _chatEntriesFeed = null;
@@ -645,19 +873,6 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         ),
       );
     });
-  }
-
-  void _clearCameraViewerPresence({required String roomId}) {
-    _cameraViewerPresenceRevision++;
-    final viewerId = _cameraViewerPresenceUserId;
-    _cameraViewerPresenceUserId = null;
-    _requestedCameraViewTargets = const <CameraViewTarget>{};
-    if (viewerId == null || viewerId.isEmpty) return;
-    unawaited(
-      ref
-          .read(cameraViewerPresenceServiceProvider)
-          .clearActiveViews(roomId: roomId, viewerId: viewerId),
-    );
   }
 
   void _queueCamViewRequests(List<CamViewRequest> requests) {
@@ -770,6 +985,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
 
   Future<void> _joinCurrentUserToRoom(User currentUser) async {
     if (_isJoiningRoom) return;
+    _registerRoomCleanup(widget.roomId);
     setState(() => _isJoiningRoom = true);
     try {
       final displayName = await _getUserDisplayName(currentUser.uid);
@@ -800,10 +1016,23 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
             ref.read(roomSessionProvider(widget.roomId).notifier);
         sessionNotifier.updateDisplayName(currentUser.uid, resolvedName);
         sessionNotifier.setJoined(true);
-        await ref
-            .read(activeRoomWebRTCProvider(widget.roomId).notifier)
-            .joinAsAudience();
-        ref.read(activeRoomIdProvider.notifier).state = widget.roomId;
+        final webRtcNotifier =
+            ref.read(activeRoomWebRTCProvider(widget.roomId).notifier);
+        final activeRoomIdNotifier = ref.read(activeRoomIdProvider.notifier);
+        await completeRoomJoinAfterMembership(
+          joinRtc: webRtcNotifier.joinAsAudience,
+          disconnectRtc: webRtcNotifier.disconnect,
+          leaveMembership: controller.leaveRoom,
+          resetSession: sessionNotifier.reset,
+          setActiveRoom: () {
+            activeRoomIdNotifier.state = widget.roomId;
+          },
+          clearActiveRoom: () {
+            if (activeRoomIdNotifier.state == widget.roomId) {
+              activeRoomIdNotifier.state = null;
+            }
+          },
+        );
         return;
       }
 
@@ -907,21 +1136,19 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   }
 
   Future<void> _leaveRoom() async {
-    try {
-      final auth = ref.read(firebaseAuthProvider);
-      final currentUser = auth.currentUser;
-      if (currentUser == null) return;
+    if (_isLeavingRoom) return;
+    _isLeavingRoom = true;
+    final roomId = widget.roomId;
+    _registerRoomCleanup(roomId);
 
-      await ref.read(roomSessionServiceProvider).leaveRoom(
-            roomId: widget.roomId,
-            userId: currentUser.uid,
-          );
+    try {
+      await _cleanupRoomResources(roomId: roomId);
     } catch (error) {
-      final userId = ref.read(firebaseAuthProvider).currentUser?.uid ?? '';
+      final userId = FirebaseAuth.instance.currentUser?.uid ?? '';
       logWarning(
         'Room server cleanup could not be confirmed during exit',
         metadata: {
-          'room_id': widget.roomId,
+          'room_id': roomId,
           'user_id': userId,
           'error': error.toString(),
         },
@@ -936,26 +1163,66 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         );
       }
     } finally {
-      _cameraViewerPresenceRevision++;
-      final viewerId = ref.read(firebaseAuthProvider).currentUser?.uid;
-      if (viewerId != null) {
-        await ref
-            .read(cameraViewerPresenceServiceProvider)
-            .clearActiveViews(roomId: widget.roomId, viewerId: viewerId);
-        _cameraViewerPresenceUserId = null;
-        _requestedCameraViewTargets = const <CameraViewTarget>{};
-      }
-      await ref
-          .read(activeRoomWebRTCProvider(widget.roomId).notifier)
-          .disconnect();
-      ref.read(roomSessionProvider(widget.roomId).notifier).reset();
-      if (ref.read(activeRoomIdProvider) == widget.roomId) {
-        ref.read(activeRoomIdProvider.notifier).state = null;
-      }
       if (mounted) {
         context.go('/rooms');
       }
     }
+  }
+
+  void _registerRoomCleanup(String roomId) {
+    if (_roomCleanupCallbacks.containsKey(roomId)) return;
+
+    final currentUser = ref.read(firebaseAuthProvider).currentUser;
+    final viewerPresenceService = ref.read(cameraViewerPresenceServiceProvider);
+    final recoveryNotifier =
+        ref.read(connectionRecoveryProvider(roomId).notifier);
+    final webRtcNotifier = ref.read(activeRoomWebRTCProvider(roomId).notifier);
+    final roomSessionService = ref.read(roomSessionServiceProvider);
+    final roomSessionNotifier = ref.read(roomSessionProvider(roomId).notifier);
+    final activeRoomIdNotifier = ref.read(activeRoomIdProvider.notifier);
+    final viewerId = currentUser?.uid;
+
+    _roomCleanupCallbacks[roomId] = () async {
+      _cameraViewerPresenceRevision++;
+      _cameraViewerPresenceUserId = null;
+      _requestedCameraViewTargets = const <CameraViewTarget>{};
+      await performRoomCleanup(
+        resetSession: roomSessionNotifier.reset,
+        abortRecovery: recoveryNotifier.abort,
+        // Signaling cleanup must happen while room membership still
+        // authorizes access to webrtc_sessions/{roomId}.
+        disconnectRtc: webRtcNotifier.disconnect,
+        leaveMembership: () async {
+          if (viewerId != null) {
+            await roomSessionService.leaveRoom(
+              roomId: roomId,
+              userId: viewerId,
+            );
+          }
+        },
+        clearViewerPresence: () async {
+          if (viewerId != null) {
+            await viewerPresenceService.clearActiveViews(
+              roomId: roomId,
+              viewerId: viewerId,
+            );
+          }
+        },
+        clearActiveRoom: () {
+          if (activeRoomIdNotifier.state == roomId) {
+            activeRoomIdNotifier.state = null;
+          }
+        },
+      );
+    };
+  }
+
+  Future<void> _cleanupRoomResources({
+    required String roomId,
+  }) {
+    final cleanup = _roomCleanupCallbacks[roomId];
+    if (cleanup == null) return Future<void>.value();
+    return _roomCleanupCoordinator.run(roomId, cleanup);
   }
 
   Future<void> _syncParticipantMediaFlags({bool? camOn, bool? micOn}) async {
@@ -1057,7 +1324,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     }
   }
 
-  Future<void> _toggleAudio(
+  Future<bool> _toggleAudio(
     bool enabled, {
     bool micClaimConfirmed = false,
   }) async {
@@ -1078,14 +1345,11 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           ),
         );
       }
-      return;
+      return false;
     }
     if (enabled &&
         !await _ensurePermission(ph.Permission.microphone, 'Microphone')) {
-      return;
-    }
-    if (enabled) {
-      await _clearHostMuteForConsent(currentUserId);
+      return false;
     }
     final sessionNotifier =
         ref.read(roomSessionProvider(widget.roomId).notifier);
@@ -1096,13 +1360,16 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         ref.read(roomSessionProvider(widget.roomId)).isAudioSharingEnabled) {
       await _toggleAudioSharing(false);
       if (ref.read(roomSessionProvider(widget.roomId)).isAudioSharingEnabled) {
-        return;
+        return false;
       }
     }
 
     sessionNotifier.setAudioEnabled(enabled);
 
     try {
+      if (enabled) {
+        await _clearHostMuteForConsent(currentUserId);
+      }
       await ref
           .read(activeRoomWebRTCProvider(widget.roomId).notifier)
           .toggleAudio(
@@ -1136,6 +1403,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           }
         }
       }
+      return true;
     } catch (e) {
       sessionNotifier.setAudioEnabled(previous);
       if (mounted) {
@@ -1143,6 +1411,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           SnackBar(content: Text('Mic toggle failed: $e')),
         );
       }
+      return false;
     }
   }
 
@@ -2005,7 +2274,23 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           .requestMic(userId: normalizedUserId);
       if (result == MicRequestResult.grabbed &&
           !ref.read(roomSessionProvider(widget.roomId)).isAudioEnabled) {
-        await _toggleAudio(true, micClaimConfirmed: true);
+        final sessionNotifier =
+            ref.read(roomSessionProvider(widget.roomId).notifier);
+        final webRtcNotifier =
+            ref.read(activeRoomWebRTCProvider(widget.roomId).notifier);
+        final roomController =
+            ref.read(roomControllerProvider(widget.roomId).notifier);
+        final activated = await activateGrantedMicSeat(
+          activateAudio: () => _toggleAudio(true, micClaimConfirmed: true),
+          disableRtcAudio: () => webRtcNotifier.toggleAudio(
+            false,
+            micClaimConfirmed: true,
+          ),
+          markParticipantMuted: () => _syncParticipantMediaFlags(micOn: false),
+          releaseMic: () => roomController.releaseMic(userId: normalizedUserId),
+          resetLocalAudio: () => sessionNotifier.setAudioEnabled(false),
+        );
+        if (!activated) return;
       }
       if (!mounted) return;
       final message = result == MicRequestResult.grabbed
@@ -2206,7 +2491,8 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     final currentUser = FirebaseAuth.instance.currentUser;
     final sessionState = ref.watch(roomSessionProvider(widget.roomId));
     final roomDocAsync = ref.watch(roomDocLiveProvider(widget.roomId));
-    if (currentUser != null) {
+    if (currentUser != null && !widget.previewOnly) {
+      _registerRoomCleanup(widget.roomId);
       ref.listen(
         pendingCamViewRequestsProvider((
           roomId: widget.roomId,
@@ -2285,10 +2571,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       appBar: AppBar(
         backgroundColor: VelvetNoir.surface,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+        leading: LiveRoomBackButton(onLeave: _leaveRoom),
         actions: [
           if (canManageRoom)
             IconButton(
@@ -2329,6 +2612,15 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           }
 
           final room = RoomModel.fromJson(roomMap, widget.roomId);
+          if (widget.previewOnly) {
+            if (room.isAdult || !room.allowGuestAccess) {
+              return _buildUnavailableRoom(
+                message: 'Sign in to enter this room.',
+                onRetry: () => context.go('/auth'),
+              );
+            }
+            return _buildWatchOnlyPreview(room);
+          }
           _ensureAutoJoined(
               currentUser: currentUser, sessionState: sessionState);
           return LayoutBuilder(
@@ -2391,6 +2683,75 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildWatchOnlyPreview(RoomModel room) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final preview = Column(
+          children: [
+            Expanded(child: _buildRoomPreview(room)),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: VelvetNoir.surfaceHigh,
+                border: Border(
+                  top: BorderSide(
+                    color: VelvetNoir.primary.withValues(alpha: 0.25),
+                  ),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 10,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: Text(
+                        'Watch-only preview. Sign in only when you want to '
+                        'chat, tip, or join the mic queue.',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.raleway(
+                          color: VelvetNoir.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    FilledButton.icon(
+                      onPressed: () => GuestAuthGate.gate(
+                        context,
+                        ref,
+                        actionHint: 'chat, tip, or join the mic queue',
+                      ),
+                      icon: const Icon(Icons.login_rounded),
+                      label: const Text('LOG IN TO INTERACT'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: VelvetNoir.primary,
+                        foregroundColor: VelvetNoir.surface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+        if (constraints.maxWidth >= AppBreakpoints.desktop) {
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 980),
+              child: preview,
+            ),
+          );
+        }
+        return preview;
+      },
     );
   }
 
@@ -2832,7 +3193,8 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     return Consumer(
       builder: (context, ref, _) {
         final webrtcState = ref.watch(activeRoomWebRTCProvider(widget.roomId));
-        final recoveryState = ref.watch(connectionRecoveryProvider);
+        final recoveryState =
+            ref.watch(connectionRecoveryProvider(widget.roomId));
         final giftsAsync = ref.watch(roomGiftFeedProvider(widget.roomId));
         final roomParticipants = ref
                 .watch(roomParticipantsLiveProvider(widget.roomId))
