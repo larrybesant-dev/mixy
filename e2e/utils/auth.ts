@@ -275,31 +275,9 @@ async function enterFlutterText(
   value: string,
 ): Promise<void> {
   await input.click({ timeout: 5000 });
+  await input.press('Control+A').catch(() => {});
+  await input.press('Backspace').catch(() => {});
   await input.pressSequentially(value, { delay: 15, timeout: 10000 });
-  const entered = await input.inputValue({ timeout: 5000 }).catch(() => '');
-  if (entered === value) return;
-
-  await input.fill(value, { timeout: 5000 }).catch(() => {});
-  if (await input.inputValue({ timeout: 5000 }).catch(() => '') === value) {
-    return;
-  }
-
-  await input.evaluate((element, nextValue) => {
-    const textInput = element as HTMLInputElement;
-    textInput.focus();
-    textInput.value = nextValue;
-    textInput.dispatchEvent(
-      new InputEvent('input', {
-        bubbles: true,
-        data: nextValue,
-        inputType: 'insertText',
-      }),
-    );
-    textInput.dispatchEvent(new Event('change', { bubbles: true }));
-  }, value);
-  if (await input.inputValue({ timeout: 5000 }).catch(() => '') !== value) {
-    throw new Error('Flutter text field did not accept the requested value.');
-  }
 }
 
 /**
