@@ -242,9 +242,7 @@ async function tryEmailPasswordAuth(page: Page, email: string, password: string)
     const loginButton = page.locator(
       '[role="button"]:visible, button:visible',
     ).filter({ hasText: /^(sign in|log in|login)$/i }).first();
-    await loginButton.evaluate((element) => {
-      (element as HTMLElement).click();
-    });
+    await loginButton.click();
 
     // Verify auth success: the modern Firebase JS SDK (firebase_auth v6+) persists
     // sessions in IndexedDB, not the legacy `firebase:authUser:*` localStorage key,
@@ -276,9 +274,15 @@ async function enterFlutterText(
   input: Locator,
   value: string,
 ): Promise<void> {
-  await input.fill(value, { timeout: 5000 }).catch(() => {});
+  await input.click({ timeout: 5000 });
+  await input.pressSequentially(value, { delay: 15, timeout: 10000 });
   const entered = await input.inputValue({ timeout: 5000 }).catch(() => '');
   if (entered === value) return;
+
+  await input.fill(value, { timeout: 5000 }).catch(() => {});
+  if (await input.inputValue({ timeout: 5000 }).catch(() => '') === value) {
+    return;
+  }
 
   await input.evaluate((element, nextValue) => {
     const textInput = element as HTMLInputElement;
