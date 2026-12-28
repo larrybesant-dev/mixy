@@ -14,6 +14,11 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
   ]);
 }
 
+async function clickFlutterButton(button: Locator): Promise<void> {
+  await expect(button).toBeVisible({ timeout: 15000 });
+  await button.dispatchEvent('click', undefined, { timeout: 5000 });
+}
+
 /**
  * Flutter Web (CanvasKit) renders the UI to a <canvas> and does not expose real
  * interactive DOM elements until its semantics/accessibility tree is activated.
@@ -98,7 +103,7 @@ async function assertMixvyAppEndpoint(page: Page): Promise<boolean> {
       .then(() => true)
       .catch(() => false);
     if (hasLoginButton) {
-      await loginButton.click();
+        await clickFlutterButton(loginButton);
     }
   }
   let lastSemanticsAttempt = Date.now();
@@ -224,7 +229,7 @@ async function tryEmailPasswordAuth(page: Page, email: string, password: string)
       if (!(await openLoginButton.isVisible().catch(() => false))) {
         return false;
       }
-      await openLoginButton.click();
+      await clickFlutterButton(openLoginButton);
       await expect(emailInput).toBeVisible({ timeout: 15000 });
     }
 
@@ -242,7 +247,7 @@ async function tryEmailPasswordAuth(page: Page, email: string, password: string)
     const loginButton = page.locator(
       '[role="button"]:visible, button:visible',
     ).filter({ hasText: /^(sign in|log in|login)$/i }).first();
-    await loginButton.click();
+    await clickFlutterButton(loginButton);
 
     // Verify auth success: the modern Firebase JS SDK (firebase_auth v6+) persists
     // sessions in IndexedDB, not the legacy `firebase:authUser:*` localStorage key,
