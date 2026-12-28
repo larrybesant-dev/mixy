@@ -89,8 +89,20 @@ async function assertMixvyAppEndpoint(page: Page): Promise<boolean> {
   const loginButton = page.getByRole('button', {
     name: /^(log in|sign in)$/i,
   }).first();
+  if (
+    (await authControls.count()) < 2 &&
+    new URL(page.url()).pathname.includes('/auth')
+  ) {
+    const hasLoginButton = await expect(loginButton)
+      .toBeVisible({ timeout: 15000 })
+      .then(() => true)
+      .catch(() => false);
+    if (hasLoginButton) {
+      await loginButton.click();
+    }
+  }
   let lastSemanticsAttempt = Date.now();
-  let hasAuthControls = await expect
+  const hasAuthControls = await expect
     .poll(async () => {
       const count = await authControls.count();
       if (count < 2 && Date.now() - lastSemanticsAttempt >= 5000) {
@@ -105,20 +117,6 @@ async function assertMixvyAppEndpoint(page: Page): Promise<boolean> {
     .toBeGreaterThanOrEqual(2)
     .then(() => true)
     .catch(() => false);
-  if (!hasAuthControls && new URL(page.url()).pathname.includes('/auth')) {
-    const hasLoginButton = await loginButton.isVisible().catch(() => false);
-    if (hasLoginButton) {
-      await loginButton.click();
-      hasAuthControls = await expect
-        .poll(() => authControls.count(), {
-          timeout: 15000,
-          message: 'Expected email and password controls after opening Log In',
-        })
-        .toBeGreaterThanOrEqual(2)
-        .then(() => true)
-        .catch(() => false);
-    }
-  }
   if (!hasAuthControls) {
     if (!new URL(page.url()).pathname.includes('/auth')) {
       return false;
