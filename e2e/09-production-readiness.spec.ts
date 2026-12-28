@@ -20,10 +20,10 @@ test.describe('MixVy production readiness', () => {
       await enableFlutterSemantics(page);
 
       await expect(
-        page.getByRole('button', { name: 'SIGN IN', exact: true }),
+        page.getByRole('button', { name: 'Log In', exact: true }),
       ).toBeVisible();
       await expect(
-        page.getByRole('button', { name: 'SIGN UP', exact: true }),
+        page.getByRole('button', { name: 'Sign Up', exact: true }),
       ).toBeVisible();
       await expect(page.locator('body')).toBeVisible();
     });

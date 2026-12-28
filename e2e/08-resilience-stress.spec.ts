@@ -28,11 +28,12 @@ test.describe.serial('MixVy resilience stress', () => {
     await page.goto('/auth', { waitUntil: 'domcontentloaded' });
     await waitForAppReady(page);
     await enableFlutterSemantics(page);
+    await page.getByRole('button', { name: 'Log In', exact: true }).click();
 
     const email = page.getByRole('textbox', { name: 'Email address' });
     await email.click();
     await email.pressSequentially('not-an-email');
-    await page.getByRole('button', { name: 'SIGN IN' }).click();
+    await page.getByRole('button', { name: /^log in$/i }).last().click();
 
     await expect(page.getByText('Enter a valid email address').first()).toBeVisible();
     await expect(page.getByText('Enter your password').first()).toBeVisible();

@@ -86,8 +86,11 @@ async function assertMixvyAppEndpoint(page: Page): Promise<boolean> {
   const authControls = page.locator(
     'input[aria-label*="mail" i]:visible, input[type="email"]:visible, input[aria-label*="password" i]:visible, input[type="password"]:visible',
   );
+  const loginButton = page.getByRole('button', {
+    name: /^(log in|sign in)$/i,
+  }).first();
   let lastSemanticsAttempt = Date.now();
-  const hasAuthControls = await expect
+  let hasAuthControls = await expect
     .poll(async () => {
       const count = await authControls.count();
       if (count < 2 && Date.now() - lastSemanticsAttempt >= 5000) {
@@ -102,6 +105,20 @@ async function assertMixvyAppEndpoint(page: Page): Promise<boolean> {
     .toBeGreaterThanOrEqual(2)
     .then(() => true)
     .catch(() => false);
+  if (!hasAuthControls && new URL(page.url()).pathname.includes('/auth')) {
+    const hasLoginButton = await loginButton.isVisible().catch(() => false);
+    if (hasLoginButton) {
+      await loginButton.click();
+      hasAuthControls = await expect
+        .poll(() => authControls.count(), {
+          timeout: 15000,
+          message: 'Expected email and password controls after opening Log In',
+        })
+        .toBeGreaterThanOrEqual(2)
+        .then(() => true)
+        .catch(() => false);
+    }
+  }
   if (!hasAuthControls) {
     if (!new URL(page.url()).pathname.includes('/auth')) {
       return false;
@@ -203,7 +220,14 @@ async function tryEmailPasswordAuth(page: Page, email: string, password: string)
     ).first();
 
     if ((await emailInput.count()) === 0) {
-      return false;
+      const openLoginButton = page.getByRole('button', {
+        name: /^(log in|sign in)$/i,
+      }).first();
+      if (!(await openLoginButton.isVisible().catch(() => false))) {
+        return false;
+      }
+      await openLoginButton.click();
+      await expect(emailInput).toBeVisible({ timeout: 15000 });
     }
 
     await enterFlutterText(emailInput, email);
