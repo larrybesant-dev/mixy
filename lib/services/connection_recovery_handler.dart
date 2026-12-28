@@ -28,7 +28,7 @@ enum RtcConnectionState {
 }
 
 /// Handles automatic reconnection with exponential backoff.
-/// 
+///
 /// Encapsulates retry logic, timer management, and state transitions.
 /// Owned by [AgoraService] and [WebRtcRoomService]; not a standalone service.
 class ConnectionRecoveryHandler {
@@ -61,6 +61,7 @@ class ConnectionRecoveryHandler {
   RtcConnectionState _state = RtcConnectionState.idle;
   int _attemptCount = 0;
   Timer? _retryTimer;
+  Completer<void>? _retryDelayCompleter;
   Completer<void>? _recoveryInProgress;
   bool _userInitiatedStop = false;
 
@@ -70,7 +71,8 @@ class ConnectionRecoveryHandler {
 
   RtcConnectionState get state => _state;
   int get attemptCount => _attemptCount;
-  bool get isRecovering => _state == RtcConnectionState.degraded ||
+  bool get isRecovering =>
+      _state == RtcConnectionState.degraded ||
       _state == RtcConnectionState.reconnecting;
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -79,10 +81,10 @@ class ConnectionRecoveryHandler {
 
   /// Begin recovery after connection loss.
   /// Schedules retry attempts with exponential backoff.
-  /// 
+  ///
   /// [onReconnect] is called on each attempt; if it throws, the next attempt
   /// is scheduled. If it succeeds, recovery is complete.
-  /// 
+  ///
   /// Throws [StateError] if already in recovery.
   Future<void> beginRecovery({
     required Future<void> Function() onReconnect,
@@ -100,28 +102,30 @@ class ConnectionRecoveryHandler {
     try {
       _setState(RtcConnectionState.degraded);
       await _scheduleRetries(onReconnect: onReconnect);
-      completer.complete();
-    } catch (e) {
-      completer.completeError(e);
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
     } finally {
-      _recoveryInProgress = null;
+      if (identical(_recoveryInProgress, completer)) {
+        _recoveryInProgress = null;
+      }
     }
   }
 
   /// Stop recovery attempts and reset to idle state.
   /// Called when user leaves room or app goes to background.
   Future<void> abort() async {
-    developer.log('ConnectionRecoveryHandler: aborting recovery', name: 'RtcConnectionState');
+    developer.log('ConnectionRecoveryHandler: aborting recovery',
+        name: 'RtcConnectionState');
     _userInitiatedStop = true;
     _retryTimer?.cancel();
     _retryTimer = null;
+    final delayCompleter = _retryDelayCompleter;
+    if (delayCompleter != null && !delayCompleter.isCompleted) {
+      delayCompleter.complete();
+    }
     _attemptCount = 0;
     _setState(RtcConnectionState.idle);
-
-    if (_recoveryInProgress != null) {
-      _recoveryInProgress!.completeError('Recovery aborted by user');
-      _recoveryInProgress = null;
-    }
   }
 
   /// Reset state to idle (called on successful recovery or clean disconnect).
@@ -192,6 +196,10 @@ class ConnectionRecoveryHandler {
       }
     }
 
+    if (_userInitiatedStop) {
+      return;
+    }
+
     // All retries exhausted
     _setState(RtcConnectionState.failed);
     developer.log(
@@ -204,6 +212,7 @@ class ConnectionRecoveryHandler {
   /// Throws [TimeoutException] if cancelled (to distinguish from normal wait).
   Future<void> _waitWithCancellation(Duration duration) async {
     final completer = Completer<void>();
+    _retryDelayCompleter = completer;
     _retryTimer = Timer(duration, () {
       if (!completer.isCompleted) {
         completer.complete();
@@ -215,6 +224,9 @@ class ConnectionRecoveryHandler {
     } finally {
       _retryTimer?.cancel();
       _retryTimer = null;
+      if (identical(_retryDelayCompleter, completer)) {
+        _retryDelayCompleter = null;
+      }
     }
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mixvy/services/connection_recovery_handler.dart';
 
@@ -33,14 +35,16 @@ class ConnectionRecoveryState {
     );
   }
 
-  bool get isRecovering => state == RtcConnectionState.degraded || 
-                           state == RtcConnectionState.reconnecting;
+  bool get isRecovering =>
+      state == RtcConnectionState.degraded ||
+      state == RtcConnectionState.reconnecting;
   bool get isFailed => state == RtcConnectionState.failed;
   bool get isConnected => state == RtcConnectionState.connected;
 }
 
 /// Notifier for managing connection recovery
-class ConnectionRecoveryNotifier extends StateNotifier<ConnectionRecoveryState> {
+class ConnectionRecoveryNotifier
+    extends StateNotifier<ConnectionRecoveryState> {
   ConnectionRecoveryNotifier()
       : super(ConnectionRecoveryState(state: RtcConnectionState.idle)) {
     _initializeHandler();
@@ -55,8 +59,8 @@ class ConnectionRecoveryNotifier extends StateNotifier<ConnectionRecoveryState> 
       onStateChange: (newState) {
         state = state.copyWith(
           state: newState,
-          attemptNumber: newState == RtcConnectionState.reconnecting 
-              ? state.attemptNumber + 1 
+          attemptNumber: newState == RtcConnectionState.reconnecting
+              ? state.attemptNumber + 1
               : 0,
         );
       },
@@ -91,10 +95,16 @@ class ConnectionRecoveryNotifier extends StateNotifier<ConnectionRecoveryState> 
     _handler.reset();
     state = ConnectionRecoveryState(state: RtcConnectionState.idle);
   }
+
+  @override
+  void dispose() {
+    unawaited(_handler.abort());
+    super.dispose();
+  }
 }
 
 /// Riverpod provider for connection recovery state management
-final connectionRecoveryProvider =
-    StateNotifierProvider<ConnectionRecoveryNotifier, ConnectionRecoveryState>(
-  (ref) => ConnectionRecoveryNotifier(),
+final connectionRecoveryProvider = StateNotifierProvider.autoDispose
+    .family<ConnectionRecoveryNotifier, ConnectionRecoveryState, String>(
+  (ref, roomId) => ConnectionRecoveryNotifier(),
 );

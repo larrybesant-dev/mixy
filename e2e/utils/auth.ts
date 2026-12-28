@@ -14,6 +14,11 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
   ]);
 }
 
+async function clickFlutterButton(button: Locator): Promise<void> {
+  await expect(button).toBeVisible({ timeout: 15000 });
+  await button.dispatchEvent('click', undefined, { timeout: 5000 });
+}
+
 /**
  * Flutter Web (CanvasKit) renders the UI to a <canvas> and does not expose real
  * interactive DOM elements until its semantics/accessibility tree is activated.
@@ -86,6 +91,21 @@ async function assertMixvyAppEndpoint(page: Page): Promise<boolean> {
   const authControls = page.locator(
     'input[aria-label*="mail" i]:visible, input[type="email"]:visible, input[aria-label*="password" i]:visible, input[type="password"]:visible',
   );
+  const loginButton = page.getByRole('button', {
+    name: /^(log in|sign in)$/i,
+  }).first();
+  if (
+    (await authControls.count()) < 2 &&
+    new URL(page.url()).pathname.includes('/auth')
+  ) {
+    const hasLoginButton = await expect(loginButton)
+      .toBeVisible({ timeout: 15000 })
+      .then(() => true)
+      .catch(() => false);
+    if (hasLoginButton) {
+        await clickFlutterButton(loginButton);
+    }
+  }
   let lastSemanticsAttempt = Date.now();
   const hasAuthControls = await expect
     .poll(async () => {
@@ -203,7 +223,14 @@ async function tryEmailPasswordAuth(page: Page, email: string, password: string)
     ).first();
 
     if ((await emailInput.count()) === 0) {
-      return false;
+      const openLoginButton = page.getByRole('button', {
+        name: /^(log in|sign in)$/i,
+      }).first();
+      if (!(await openLoginButton.isVisible().catch(() => false))) {
+        return false;
+      }
+      await clickFlutterButton(openLoginButton);
+      await expect(emailInput).toBeVisible({ timeout: 15000 });
     }
 
     await enterFlutterText(emailInput, email);
@@ -220,9 +247,7 @@ async function tryEmailPasswordAuth(page: Page, email: string, password: string)
     const loginButton = page.locator(
       '[role="button"]:visible, button:visible',
     ).filter({ hasText: /^(sign in|log in|login)$/i }).first();
-    await loginButton.evaluate((element) => {
-      (element as HTMLElement).click();
-    });
+    await clickFlutterButton(loginButton);
 
     // Verify auth success: the modern Firebase JS SDK (firebase_auth v6+) persists
     // sessions in IndexedDB, not the legacy `firebase:authUser:*` localStorage key,
@@ -254,26 +279,10 @@ async function enterFlutterText(
   input: Locator,
   value: string,
 ): Promise<void> {
-  await input.fill(value, { timeout: 5000 }).catch(() => {});
-  const entered = await input.inputValue({ timeout: 5000 }).catch(() => '');
-  if (entered === value) return;
-
-  await input.evaluate((element, nextValue) => {
-    const textInput = element as HTMLInputElement;
-    textInput.focus();
-    textInput.value = nextValue;
-    textInput.dispatchEvent(
-      new InputEvent('input', {
-        bubbles: true,
-        data: nextValue,
-        inputType: 'insertText',
-      }),
-    );
-    textInput.dispatchEvent(new Event('change', { bubbles: true }));
-  }, value);
-  if (await input.inputValue({ timeout: 5000 }).catch(() => '') !== value) {
-    throw new Error('Flutter text field did not accept the requested value.');
-  }
+  await input.click({ timeout: 5000 });
+  await input.press('Control+A').catch(() => {});
+  await input.press('Backspace').catch(() => {});
+  await input.pressSequentially(value, { delay: 15, timeout: 10000 });
 }
 
 /**

@@ -380,6 +380,17 @@ final routerProvider = Provider<GoRouter>((ref) {
           return null; // Preserve deep link until auth state is fully resolved.
         }
 
+        final isGuestRoomPreview = isWatchOnlyRoomPreview(state.uri);
+        if (isGuestRoomPreview &&
+            (authState.uid == null || authState.uid!.isEmpty)) {
+          RedirectTrace.record(
+            from: location,
+            to: 'stay',
+            reason: 'signed_out_watch_only_room_preview',
+          );
+          return null;
+        }
+
         final evaluation = evaluateAppRedirectWithReason(
           matchedLocation: location,
           uid: authState.uid,
@@ -573,7 +584,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             },
             builder: (context, state) {
               final roomId = state.pathParameters['id'] ?? '';
-              return LiveRoomScreen(roomId: roomId);
+              return LiveRoomScreen(
+                roomId: roomId,
+                previewOnly: state.uri.queryParameters['preview'] == '1',
+              );
             },
           ),
           GoRoute(

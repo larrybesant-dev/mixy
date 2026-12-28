@@ -16,6 +16,23 @@ void main() {
     });
   });
 
+  group('isWatchOnlyRoomPreview', () {
+    test('allows only explicit room preview URLs', () {
+      expect(
+        isWatchOnlyRoomPreview(Uri.parse('/rooms/room/live-1?preview=1')),
+        isTrue,
+      );
+      expect(
+        isWatchOnlyRoomPreview(Uri.parse('/rooms/room/live-1')),
+        isFalse,
+      );
+      expect(
+        isWatchOnlyRoomPreview(Uri.parse('/rooms/create?preview=1')),
+        isFalse,
+      );
+    });
+  });
+
   group('evaluateAppRedirect', () {
     test('returns null while auth is loading', () {
       final result = evaluateAppRedirect(

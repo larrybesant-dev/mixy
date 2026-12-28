@@ -5359,6 +5359,65 @@ exports.cleanupExpiredMessages = onSchedule({
 });
 
 // ── Discovery Feed API (bypasses browser extension blocking) ─────────────────
+function feedTimestampMillis(value) {
+  if (value instanceof admin.firestore.Timestamp) {
+    return value.toMillis();
+  }
+  return Number.isFinite(value) ? value : null;
+}
+
+function publicFeedString(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function publicFeedStringList(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item) => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
+function publicFeedCount(value) {
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+}
+
+function buildPublicRoomFeedDto(
+  roomId,
+  data = {},
+  activeParticipantCount,
+) {
+  const liveCount = publicFeedCount(
+    activeParticipantCount ?? data.activeParticipantCount ?? data.memberCount,
+  );
+  const hostAvatarUrl = publicFeedString(data.hostAvatarUrl);
+  const thumbnailUrl = publicFeedString(data.thumbnailUrl);
+  const scheduledAt = feedTimestampMillis(data.scheduledAt);
+
+  return {
+    id: publicFeedString(roomId),
+    name: publicFeedString(data.name) || "Untitled Room",
+    description: publicFeedString(data.description),
+    hostId: publicFeedString(data.hostId),
+    hostUsername: publicFeedString(data.hostUsername),
+    hostAvatarUrl: hostAvatarUrl || null,
+    thumbnailUrl: thumbnailUrl || null,
+    isLive: data.isLive === true,
+    category: publicFeedString(data.category),
+    tags: publicFeedStringList(data.tags),
+    isLocked: data.isLocked === true,
+    allowGuestAccess: data.allowGuestAccess !== false,
+    isAdult: data.isAdult === true,
+    isTestRoom: data.isTestRoom === true || data.isTest === true,
+    subscriberOnly: data.subscriberOnly === true,
+    activeParticipantCount: liveCount,
+    memberCount: liveCount,
+    createdAt: feedTimestampMillis(data.createdAt),
+    updatedAt: feedTimestampMillis(data.updatedAt),
+    scheduledAt,
+  };
+}
+
 /**
  * GET /api/feed – Server-side discovery feed endpoint that bypasses browser
  * extension blocking. Makes Firestore requests server-to-server instead of
@@ -5418,26 +5477,14 @@ exports.feed = onRequest(
 
         const roomId = roomRef.id;
         const participant = activeParticipantsByRoom.get(roomId) || {
-          stageUserIds: [],
-          audienceUserIds: [],
-          stageUserAvatarUrls: [],
-          audienceUserAvatarUrls: [],
-          participantAvatarUrlsById: {},
+          stageCount: 0,
+          audienceCount: 0,
         };
-        const userId = String(data.userId || participantDoc.id).trim();
-        if (!userId) continue;
-
         const role = String(data.role || "audience").trim().toLowerCase();
-        const photoUrl = String(data.photoUrl || "").trim();
-        if (photoUrl) {
-          participant.participantAvatarUrlsById[userId] = photoUrl;
-        }
         if (stageRoles.has(role)) {
-          participant.stageUserIds.push(userId);
-          participant.stageUserAvatarUrls.push(photoUrl);
+          participant.stageCount += 1;
         } else {
-          participant.audienceUserIds.push(userId);
-          participant.audienceUserAvatarUrls.push(photoUrl);
+          participant.audienceCount += 1;
         }
         activeParticipantsByRoom.set(roomId, participant);
       }
@@ -5446,30 +5493,11 @@ exports.feed = onRequest(
         .map((doc) => {
           const data = doc.data();
           const active = activeParticipantsByRoom.get(doc.id) || {
-            stageUserIds: [],
-            audienceUserIds: [],
-            stageUserAvatarUrls: [],
-            audienceUserAvatarUrls: [],
-            participantAvatarUrlsById: {},
+            stageCount: 0,
+            audienceCount: 0,
           };
-          return {
-            id: doc.id,
-            ...data,
-            ...active,
-            activeParticipantCount:
-              active.stageUserIds.length + active.audienceUserIds.length,
-            memberCount:
-              active.stageUserIds.length + active.audienceUserIds.length,
-            // Ensure serializable timestamps
-            createdAt:
-              data.createdAt instanceof admin.firestore.Timestamp
-                ? data.createdAt.toMillis()
-                : data.createdAt,
-            updatedAt:
-              data.updatedAt instanceof admin.firestore.Timestamp
-                ? data.updatedAt.toMillis()
-                : data.updatedAt,
-          };
+          const activeCount = active.stageCount + active.audienceCount;
+          return buildPublicRoomFeedDto(doc.id, data, activeCount);
         })
         .sort((a, b) => b.memberCount - a.memberCount)
         .slice(0, 20);  // Take top 20 after sorting
@@ -5488,18 +5516,7 @@ exports.feed = onRequest(
         .get();
 
       const upcomingRooms = upcomingRoomsSnap.docs
-        .map((doc) => ({
-          id: doc.id,
-          ...doc.data(),
-          createdAt:
-            doc.data().createdAt instanceof admin.firestore.Timestamp
-              ? doc.data().createdAt.toMillis()
-              : doc.data().createdAt,
-          scheduledAt:
-            doc.data().scheduledAt instanceof admin.firestore.Timestamp
-              ? doc.data().scheduledAt.toMillis()
-              : doc.data().scheduledAt,
-        }))
+        .map((doc) => buildPublicRoomFeedDto(doc.id, doc.data(), 0))
         .filter((room) => {
           const scheduled = room.scheduledAt || 0;
           const nowMs = nowTimestamp.toMillis ? nowTimestamp.toMillis() : Date.now();
@@ -6473,6 +6490,7 @@ exports.__testing = {
   classifyModerationText,
   buildModerationReviewPayload,
   getCheckoutBaseUrl,
+  buildPublicRoomFeedDto,
   mapStripeConnectAccount,
   ensureStripeConnectAccount,
   withStripeRetry,

@@ -61,22 +61,19 @@ void main() {
     final headingSemantics = tester.widget<Semantics>(
       find.byKey(const Key('login-heading')),
     );
-    expect(headingSemantics.properties.label, 'Welcome back');
+    expect(
+      headingSemantics.properties.label,
+      'Where chemistry meets connection.',
+    );
     expect(headingSemantics.properties.header, isTrue);
     expect(headingSemantics.properties.headingLevel, 1);
-    expect(find.text('CONTINUE WITH GOOGLE'), findsOneWidget);
-    expect(find.text('SIGN UP'), findsOneWidget);
+    expect(find.text('Log In'), findsOneWidget);
+    expect(find.text('Sign Up'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
     // Guest mode is not supported — ENTER AS GUEST button does not exist.
 
-    await tester.tap(find.text('SIGN UP'), warnIfMissed: false);
-
-    for (var i = 0; i < 20; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-      if (find.text('Register Screen').evaluate().isNotEmpty) {
-        break;
-      }
-    }
+    await tester.tap(find.text('Sign Up'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Register Screen'), findsOneWidget);
 

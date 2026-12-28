@@ -5,8 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mixvy/models/room_model.dart';
 import 'package:mixvy/core/utils/network_image_url.dart';
 import '../../../core/theme.dart';
-import '../../../core/providers/firebase_providers.dart';
-import '../../profile/profile_view_providers.dart';
+import '../providers/user_providers.dart' as feed_user;
 import '../../../presentation/providers/user_provider.dart';
 
 class LiveRoomCard extends ConsumerWidget {
@@ -26,16 +25,12 @@ class LiveRoomCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final thumbnailUrl = sanitizeNetworkImageUrl(room.thumbnailUrl);
-    final liveHostName = room.hostId.isEmpty
+    final publicHostName = room.hostId.isEmpty
         ? null
-        : ref.watch(displayNameLiveProvider(room.hostId)).valueOrNull;
-    final hostProfile = room.hostId.isEmpty
-        ? null
-        : ref.watch(userProfileFutureProvider(room.hostId)).valueOrNull;
+        : ref.watch(feed_user.publicUsernameProvider(room.hostId)).valueOrNull;
     final hostName = getDisplayName(
       uid: room.hostId,
-      resolvedDisplayName: liveHostName,
-      profileUsername: hostProfile?.username,
+      profileUsername: publicHostName,
       fallbackName: room.hostUsername,
     );
     final speakerCount = room.stageUserIds.length;

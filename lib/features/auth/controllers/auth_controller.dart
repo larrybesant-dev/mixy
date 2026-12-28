@@ -542,8 +542,9 @@ class AuthController extends Notifier<AuthState> {
       result: 'start',
     );
     try {
+      final normalizedEmail = email.trim();
       final cred = await _auth.createUserWithEmailAndPassword(
-        email: email,
+        email: normalizedEmail,
         password: password,
       );
       final createdUser = cred.user;
@@ -627,7 +628,7 @@ class AuthController extends Notifier<AuthState> {
 
       final cred = await _auth.signInWithEmailAndPassword(
         email: normalizedEmail,
-        password: password.trim(),
+        password: password,
       );
       final signedInUser = cred.user;
       if (signedInUser != null) {

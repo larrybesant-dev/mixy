@@ -74,16 +74,16 @@ String resolvePublicUsername({
   return suffix.isEmpty ? 'MixVy Member' : 'Member $suffix';
 }
 
-/// Provides the current authenticated user with resolved displayName from RTDB.
+/// Provides the current authenticated user with a resolved public username.
 ///
-/// This provider orchestrates data from three sources:
+/// This provider orchestrates data from these sources:
 /// 1. **AuthController**: Authentication state + UID
 /// 2. **ProfileController**: Cached profile data (username, email, avatar)
-/// 3. **RTDB displayNameStream**: Real-time displayName from `/users/{uid}/displayName`
+/// 3. **Firestore profile**: Persisted user profile fallback
 ///
-/// The displayName priority is:
-/// - displayName from RTDB (source of truth)
+/// The username priority is:
 /// - username from ProfileController
+/// - persisted Firestore username
 /// - email handle
 /// - UID-based fallback
 ///
@@ -98,23 +98,13 @@ final userProvider = Provider<UserModel?>((ref) {
     return null;
   }
 
-  // Watch displayName from RTDB as an AsyncValue from the canonical source.
-  final displayNameAsync = ref.watch(displayNameLiveProvider(uid));
   final persistedProfile = ref.watch(feed_user.userProvider(uid)).valueOrNull;
 
-  // Extract the actual displayName value from AsyncValue.
-  final rtdbDisplayName = displayNameAsync.maybeWhen(
-    data: (name) => name,
-    orElse: () => null,
-  );
   final profileUsername = profileState.username?.trim() ?? '';
   final profileEmail = profileState.email?.trim() ?? '';
 
-  // Prefer a real RTDB name, but never let a generated placeholder hide the
-  // persisted profile username.
   final resolvedUsername = getDisplayName(
     uid: uid,
-    resolvedDisplayName: rtdbDisplayName,
     profileUsername: profileUsername.isNotEmpty
         ? profileUsername
         : persistedProfile?.username,

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:mixvy/core/theme.dart';
 import 'package:mixvy/features/messaging/models/message_model.dart';
 import 'package:mixvy/features/room/presentation/live_room_screen.dart';
 import 'package:mixvy/features/room/providers/message_providers.dart';
@@ -15,12 +16,15 @@ import 'package:mixvy/features/room/providers/host_provider.dart';
 import 'package:mixvy/features/room/providers/room_session_provider.dart';
 import 'package:mixvy/features/room/providers/room_webrtc_provider.dart';
 import 'package:mixvy/features/room/providers/webrtc_latency_provider.dart';
+import 'package:mixvy/features/room/services/room_session_service.dart';
 import 'package:mixvy/models/room_participant_model.dart';
 import 'package:mixvy/models/user_model.dart';
 import 'package:mixvy/presentation/providers/user_provider.dart';
 import 'package:mixvy/services/connection_health_check.dart';
+import 'package:mixvy/services/connection_recovery_handler.dart';
 import 'package:mixvy/services/presence_controller.dart';
 import 'package:mixvy/services/rtc_room_service.dart';
+import 'package:mixvy/services/room_session_gateway.dart';
 import 'test_helpers.dart';
 
 class _MockRtcRoomService extends Mock implements RtcRoomService {}
@@ -28,6 +32,12 @@ class _MockRtcRoomService extends Mock implements RtcRoomService {}
 class _StubPresenceController extends PresenceController {
   @override
   PresenceControllerState build() => const PresenceControllerState();
+
+  @override
+  Future<void> setInRoom(String userId, String roomId) async {}
+
+  @override
+  Future<void> clearInRoom(String userId) async {}
 }
 
 void main() {
@@ -120,8 +130,35 @@ void main() {
 
   test('desktop room defaults to an inviting four-slot layout', () {
     expect(liveRoomDefaultGridSlotCount, 4);
-    expect(liveRoomDesktopChatWidth, 280);
-    expect(liveRoomDesktopRosterWidth, 184);
+    expect(liveRoomDesktopChatWidth, 272);
+    expect(liveRoomDesktopRosterWidth, 176);
+  });
+
+  test('room chat filters separate public messages and whispers', () {
+    expect(
+      roomChatFilterIncludes(RoomChatFilter.all, isWhisper: false),
+      isTrue,
+    );
+    expect(
+      roomChatFilterIncludes(RoomChatFilter.all, isWhisper: true),
+      isTrue,
+    );
+    expect(
+      roomChatFilterIncludes(RoomChatFilter.room, isWhisper: false),
+      isTrue,
+    );
+    expect(
+      roomChatFilterIncludes(RoomChatFilter.room, isWhisper: true),
+      isFalse,
+    );
+    expect(
+      roomChatFilterIncludes(RoomChatFilter.whispers, isWhisper: false),
+      isFalse,
+    );
+    expect(
+      roomChatFilterIncludes(RoomChatFilter.whispers, isWhisper: true),
+      isTrue,
+    );
   });
 
   test('automatic camera grid grows only when cameras join', () {
@@ -203,6 +240,254 @@ void main() {
   setUpAll(() async {
     await testSetup();
   });
+
+  test('failed RTC join rolls back every partial room join state', () async {
+    final firestore = FakeFirebaseFirestore();
+    final roomRef = firestore.collection('rooms').doc('room-a');
+    await roomRef.set({
+      'hostId': 'host-1',
+      'ownerId': 'host-1',
+      'isAdult': false,
+      'isLocked': false,
+      'stageUserIds': <String>[],
+      'audienceUserIds': <String>[],
+      'participantAvatarUrlsById': <String, String>{},
+      'memberCount': 0,
+    });
+    final sessionService = RoomSessionService(
+      firestore: firestore,
+      roomSessionGateway: RoomSessionGateway(firestore),
+      presenceController: _StubPresenceController(),
+    );
+    final joinResult = await sessionService.joinRoom(
+      roomId: 'room-a',
+      userId: 'user-1',
+      displayName: 'User One',
+    );
+    expect(joinResult.isSuccess, isTrue);
+
+    final container = ProviderContainer(
+      overrides: [
+        roomWebRTCProvider.overrideWith(
+          (ref, roomId) async => RoomWebRTCState(
+            roomId: roomId,
+            userId: 'user-1',
+            error: 'simulated RTC initialization failure',
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final sessionNotifier =
+        container.read(roomSessionProvider('room-a').notifier);
+    sessionNotifier.updateDisplayName('user-1', 'User One');
+    sessionNotifier.setJoined(true);
+    container.read(activeRoomIdProvider.notifier).state = 'room-a';
+    var rtcRollbackAttempted = false;
+
+    await expectLater(
+      completeRoomJoinAfterMembership(
+        joinRtc: container
+            .read(activeRoomWebRTCProvider('room-a').notifier)
+            .joinAsAudience,
+        disconnectRtc: () async {
+          rtcRollbackAttempted = true;
+          await container
+              .read(activeRoomWebRTCProvider('room-a').notifier)
+              .disconnect();
+        },
+        leaveMembership: () => sessionService.leaveRoom(
+          roomId: 'room-a',
+          userId: 'user-1',
+        ),
+        resetSession: sessionNotifier.reset,
+        setActiveRoom: () {
+          container.read(activeRoomIdProvider.notifier).state = 'room-a';
+        },
+        clearActiveRoom: () {
+          if (container.read(activeRoomIdProvider) == 'room-a') {
+            container.read(activeRoomIdProvider.notifier).state = null;
+          }
+        },
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('simulated RTC initialization failure'),
+        ),
+      ),
+    );
+
+    expect(rtcRollbackAttempted, isTrue);
+    expect(container.read(roomSessionProvider('room-a')).hasJoined, isFalse);
+    expect(
+      container.read(roomSessionProvider('room-a')).userDisplayNames,
+      isEmpty,
+    );
+    expect(container.read(activeRoomIdProvider), isNull);
+    expect(
+      (await roomRef.collection('participants').doc('user-1').get()).exists,
+      isFalse,
+    );
+    expect(
+      (await roomRef.collection('members').doc('user-1').get()).exists,
+      isFalse,
+    );
+    final room = (await roomRef.get()).data()!;
+    expect(room['audienceUserIds'], isEmpty);
+    expect(room['memberCount'], 0);
+  });
+
+  test('denied mic activation releases the granted seat without success',
+      () async {
+    var localAudioEnabled = true;
+    var rtcAudioEnabled = true;
+    var participantMicOn = true;
+    var releaseCount = 0;
+    var successMessageShown = false;
+
+    final activated = await activateGrantedMicSeat(
+      activateAudio: () async => false,
+      disableRtcAudio: () async {
+        rtcAudioEnabled = false;
+      },
+      markParticipantMuted: () async {
+        participantMicOn = false;
+      },
+      releaseMic: () async {
+        releaseCount++;
+      },
+      resetLocalAudio: () {
+        localAudioEnabled = false;
+      },
+    );
+    if (activated) {
+      successMessageShown = true;
+    }
+
+    expect(activated, isFalse);
+    expect(localAudioEnabled, isFalse);
+    expect(rtcAudioEnabled, isFalse);
+    expect(participantMicOn, isFalse);
+    expect(releaseCount, 1);
+    expect(successMessageShown, isFalse);
+  });
+
+  test('failed audio publication still releases the granted mic seat',
+      () async {
+    var localAudioEnabled = true;
+    var rtcRollbackCount = 0;
+    var releaseCount = 0;
+
+    await expectLater(
+      activateGrantedMicSeat(
+        activateAudio: () async {
+          throw StateError('audio publication failed');
+        },
+        disableRtcAudio: () async {
+          rtcRollbackCount++;
+        },
+        markParticipantMuted: () async {},
+        releaseMic: () async {
+          releaseCount++;
+        },
+        resetLocalAudio: () {
+          localAudioEnabled = false;
+        },
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'audio publication failed',
+        ),
+      ),
+    );
+
+    expect(localAudioEnabled, isFalse);
+    expect(rtcRollbackCount, 1);
+    expect(releaseCount, 1);
+  });
+
+  testWidgets(
+    'rapid back navigation aborts recovery and cleans the room once',
+    (tester) async {
+      final cleanupCoordinator = RoomCleanupCoordinator();
+      final order = <String>[];
+      var resetCount = 0;
+      var disconnectCount = 0;
+      var leaveCount = 0;
+      var clearPresenceCount = 0;
+      var clearActiveRoomCount = 0;
+      late Future<void> cleanupFuture;
+
+      final recoveryHandler = ConnectionRecoveryHandler(
+        maxRetries: 3,
+        baseDelayMs: 1000,
+        onStateChange: (_) {},
+      );
+      final recoveryFuture = recoveryHandler.beginRecovery(
+        onReconnect: () async => throw StateError('offline'),
+      );
+      await tester.pump();
+      expect(recoveryHandler.isRecovering, isTrue);
+
+      Future<void> leaveRoom() {
+        cleanupFuture = cleanupCoordinator.run(
+          'room-a',
+          () => performRoomCleanup(
+            resetSession: () {
+              resetCount++;
+            },
+            abortRecovery: () async {
+              order.add('abort');
+              await recoveryHandler.abort();
+            },
+            disconnectRtc: () async {
+              order.add('disconnect');
+              disconnectCount++;
+            },
+            leaveMembership: () async {
+              order.add('leave');
+              leaveCount++;
+            },
+            clearViewerPresence: () async {
+              clearPresenceCount++;
+            },
+            clearActiveRoom: () {
+              clearActiveRoomCount++;
+            },
+          ),
+        );
+        return cleanupFuture;
+      }
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            appBar: AppBar(
+              leading: LiveRoomBackButton(onLeave: leaveRoom),
+            ),
+          ),
+        ),
+      );
+
+      final backButton = find.byType(LiveRoomBackButton);
+      await tester.tap(backButton);
+      await tester.tap(backButton);
+      await cleanupFuture;
+      await recoveryFuture.timeout(const Duration(milliseconds: 100));
+
+      expect(recoveryHandler.state, RtcConnectionState.idle);
+      expect(order, ['abort', 'disconnect', 'leave']);
+      expect(resetCount, 1);
+      expect(disconnectCount, 1);
+      expect(leaveCount, 1);
+      expect(clearPresenceCount, 1);
+      expect(clearActiveRoomCount, 1);
+    },
+  );
 
   test('remote video users are included in the room roster', () {
     final now = DateTime(2026, 1, 1);
@@ -297,7 +582,7 @@ void main() {
   testWidgets('desktop controls and all camera presets fit without scrolling', (
     WidgetTester tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(1228, 768));
+    await tester.binding.setSurfaceSize(const Size(1280, 768));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final firestore = FakeFirebaseFirestore();
@@ -387,6 +672,43 @@ void main() {
     expect(find.byType(LiveRoomScreen), findsOneWidget);
     expect(find.text('Join Queue to Talk'), findsOneWidget);
     expect(find.text('LEAVE'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('room-chat-filter-tabs')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('room-chat-filter-whispers')),
+    );
+    await tester.pump();
+    var selectedFilterLabel = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('room-chat-filter-whispers')),
+        matching: find.text('Whispers'),
+      ),
+    );
+    expect(selectedFilterLabel.style?.color, VelvetNoir.primary);
+    await tester.tap(
+      find.byKey(const ValueKey('room-chat-filter-room')),
+    );
+    await tester.pump();
+    selectedFilterLabel = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('room-chat-filter-room')),
+        matching: find.text('Room'),
+      ),
+    );
+    expect(selectedFilterLabel.style?.color, VelvetNoir.primary);
+    await tester.tap(
+      find.byKey(const ValueKey('room-chat-filter-all')),
+    );
+    await tester.pump();
+    selectedFilterLabel = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('room-chat-filter-all')),
+        matching: find.text('All'),
+      ),
+    );
+    expect(selectedFilterLabel.style?.color, VelvetNoir.primary);
     expect(tester.takeException(), isNull);
 
     await tester.binding.setSurfaceSize(const Size(390, 667));
@@ -441,12 +763,29 @@ void main() {
     expect(tester.takeException(), isNull);
 
     for (final size in [
-      const Size(1228, 768),
-      const Size(1440, 900),
+      const Size(1280, 768),
+      const Size(1920, 1080),
       const Size(1228, 500),
     ]) {
       await tester.binding.setSurfaceSize(size);
       await tester.pump();
+      final filterTabs = find.byKey(
+        const ValueKey('room-chat-filter-tabs'),
+      );
+      expect(filterTabs, findsOneWidget);
+      final filterRect = tester.getRect(filterTabs);
+      expect(filterRect.left, greaterThanOrEqualTo(0));
+      expect(filterRect.right, lessThanOrEqualTo(size.width));
+      expect(filterRect.height, 32);
+      for (final filter in RoomChatFilter.values) {
+        final filterButton = find.byKey(
+          ValueKey('room-chat-filter-${filter.name}'),
+        );
+        expect(filterButton, findsOneWidget);
+        final buttonRect = tester.getRect(filterButton);
+        expect(buttonRect.left, greaterThanOrEqualTo(filterRect.left));
+        expect(buttonRect.right, lessThanOrEqualTo(filterRect.right));
+      }
       for (final count in [4, 8, 12, 16, 20, 4]) {
         await tester.tap(find.text('$count'));
         await tester.pump();

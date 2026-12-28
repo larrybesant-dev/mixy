@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 const BASE_URL = process.env.PLAYWRIGHT_LIVE_URL || 'https://mixvy-v2.web.app';
 const EMAIL = process.env.TEST_EMAIL ?? '';
 const PASSWORD = process.env.TEST_PASSWORD ?? '';
+const LOCAL_VERSION = /^version:\s*(\S+)/m.exec(readFileSync('pubspec.yaml', 'utf8'))?.[1];
 let ROOM_PATH = '';
 const DESKTOP = { width: 1440, height: 900 };
 const MOBILE = { width: 390, height: 844 };
@@ -174,7 +176,8 @@ test.describe('MixVy production verification', () => {
     const res = await request.get(`${BASE_URL}/version.json`, { headers: { 'Cache-Control': 'no-cache' } });
     expect(res.status()).toBe(200);
     const body = (await res.json()) as { version: string; build_number: string };
-    expect(`${body.version}+${body.build_number}`).toBe('1.0.4+9');
+    expect(LOCAL_VERSION).toBeTruthy();
+    expect(`${body.version}+${body.build_number}`).toBe(LOCAL_VERSION);
   });
 
   for (const [name, viewport] of [

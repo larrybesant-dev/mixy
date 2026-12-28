@@ -257,6 +257,7 @@ class RoomService {
         .bind<QuerySnapshot<Map<String, dynamic>>>(
           key: dedupeKey,
           routePrefixes: const <String>[
+            '/auth',
             '/home',
             '/rooms',
             '/explore',

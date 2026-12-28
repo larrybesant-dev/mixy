@@ -176,6 +176,67 @@ service cloud.firestore {
         );
     }
 
+    function micRequestAllowedFields() {
+      return [
+        'id',
+        'roomId',
+        'requesterId',
+        'hostId',
+        'status',
+        'priority',
+        'expiresAt',
+        'createdAt',
+        'updatedAt',
+        'requesterDisplayName',
+        'requesterAvatarUrl',
+        'requesterRankTier',
+        'requesterDiamondLevel',
+        'requestSource'
+      ];
+    }
+
+    function validMicRequesterUpdate(roomId) {
+      return signedIn()
+        && canReadRoomById(roomId)
+        && resource.data.requesterId == uid()
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.roomId == resource.data.roomId
+        && request.resource.data.requesterId == resource.data.requesterId
+        && request.resource.data.hostId == resource.data.hostId
+        && request.resource.data.keys().hasOnly(micRequestAllowedFields())
+        && (
+          (
+            resource.data.status == 'pending'
+            && (
+              request.resource.data.status == 'cancelled'
+              || request.resource.data.status == 'superseded'
+            )
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status',
+              'updatedAt',
+              'expiresAt'
+            ])
+          )
+          ||
+          (
+            resource.data.status != 'pending'
+            && request.resource.data.status == 'pending'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status',
+              'priority',
+              'expiresAt',
+              'createdAt',
+              'updatedAt',
+              'requesterDisplayName',
+              'requesterAvatarUrl',
+              'requesterRankTier',
+              'requesterDiamondLevel',
+              'requestSource'
+            ])
+          )
+        );
+    }
+
     // ---------------------------------------------------------------------
     // Users + profile hardening
     // ---------------------------------------------------------------------
@@ -1232,16 +1293,8 @@ service cloud.firestore {
             'requesterDiamondLevel',
             'requestSource'
           ]);
-        // Requester can only cancel their own pending request.
-        allow update: if signedIn()
-          && canReadRoomById(roomId)
-          && resource.data.requesterId == uid()
-          && resource.data.status == 'pending'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'status',
-            'updatedAt'
-          ])
-          && request.resource.data.status == 'cancelled';
+        // Requester can cancel/supersede or requeue their own request.
+        allow update: if validMicRequesterUpdate(roomId);
         // Host/admin can approve/deny/reprioritize queue.
         allow update: if signedIn()
           && canReadRoomById(roomId)
@@ -1278,16 +1331,8 @@ service cloud.firestore {
             'requesterDiamondLevel',
             'requestSource'
           ]);
-        // Requester can only cancel their own pending request.
-        allow update: if signedIn()
-          && canReadRoomById(roomId)
-          && resource.data.requesterId == uid()
-          && resource.data.status == 'pending'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'status',
-            'updatedAt'
-          ])
-          && request.resource.data.status == 'cancelled';
+        // Requester can cancel/supersede or requeue their own request.
+        allow update: if validMicRequesterUpdate(roomId);
         // Host/admin can approve/deny/reprioritize queue.
         allow update: if signedIn()
           && canReadRoomById(roomId)
