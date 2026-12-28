@@ -48,6 +48,7 @@ import '../widgets/room_text_utils.dart';
 import '../widgets/room_rank_diamond_badge_row.dart';
 import '../widgets/room_share_sheet.dart';
 import '../../friends/providers/friends_providers.dart';
+import '../../feed/providers/user_providers.dart' as feed_user;
 import '../../../presentation/providers/user_provider.dart';
 import '../../../widgets/floating_gift_animation.dart';
 import '../../../widgets/gift_ticker_widget.dart';
@@ -3129,7 +3130,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                         final liveProfileName = userId.isEmpty
                             ? null
                             : sideRef
-                                .watch(displayNameLiveProvider(userId))
+                                .watch(
+                                  feed_user.publicUsernameProvider(userId),
+                                )
                                 .valueOrNull;
                         return participant.copyWith(
                           displayName: resolveLiveRoomDisplayName(
@@ -3271,7 +3274,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
               : (sessionState.userDisplayNames[mappedUserId]?.trim() ?? '');
           final liveProfileName = mappedUserId == null
               ? null
-              : ref.watch(displayNameLiveProvider(mappedUserId)).valueOrNull;
+              : ref
+                  .watch(feed_user.publicUsernameProvider(mappedUserId))
+                  .valueOrNull;
           final resolvedLabel = resolveLiveRoomDisplayName(
             userId: mappedUserId ?? '$uid',
             liveProfileName: liveProfileName,

@@ -22,9 +22,34 @@ void main() {
       return null;
     }
 
+    String? headerValue(Map<String, dynamic> rule, String key) {
+      final headers =
+          (rule['headers'] as List<dynamic>).cast<Map<String, dynamic>>();
+      for (final header in headers) {
+        if (header['key'] == key) {
+          return header['value'] as String;
+        }
+      }
+      return null;
+    }
+
     final defaultRule = rules.indexWhere((rule) => rule['source'] == '**');
     expect(defaultRule, isNonNegative);
     expect(cacheControl(rules[defaultRule]), 'no-cache, must-revalidate');
+    expect(
+      headerValue(rules[defaultRule], 'Cross-Origin-Opener-Policy'),
+      'same-origin-allow-popups',
+    );
+
+    for (final path in ['/auth', '/auth/**', '/__/auth/**']) {
+      final ruleIndex = rules.indexWhere((rule) => rule['source'] == path);
+      expect(ruleIndex, isNonNegative, reason: path);
+      expect(
+        headerValue(rules[ruleIndex], 'Cross-Origin-Opener-Policy'),
+        'same-origin-allow-popups',
+        reason: path,
+      );
+    }
 
     for (final path in [
       '/index.html',

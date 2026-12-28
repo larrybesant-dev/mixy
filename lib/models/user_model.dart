@@ -78,62 +78,63 @@ class UserModel {
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) => UserModel(
-    id: _stringOrEmpty(json['id'] ?? json['uid']),
-    email: _stringOrEmpty(json['email']),
-    username: _resolvedUsername(json),
-    avatarUrl: sanitizeNetworkImageUrl(
-      _stringOrNull(json['avatarUrl']) ?? _stringOrNull(json['photoUrl']),
-    ),
-    coverPhotoUrl: sanitizeNetworkImageUrl(
-      _stringOrNull(json['coverPhotoUrl']),
-    ),
-    galleryUrls: _stringList(json['galleryUrls']),
-    introVideoUrl: _stringOrNull(json['introVideoUrl']),
-    bio: _stringOrNull(json['bio']),
-    aboutMe: _stringOrNull(json['aboutMe']),
-    age: (json['age'] as num?)?.toInt(),
-    gender: _stringOrNull(json['gender']),
-    location: _stringOrNull(json['location']),
-    relationshipStatus: _stringOrNull(json['relationshipStatus']),
-    vibePrompt: _stringOrNull(json['vibePrompt']),
-    firstDatePrompt: _stringOrNull(json['firstDatePrompt']),
-    musicTastePrompt: _stringOrNull(json['musicTastePrompt']),
-    interests: _stringList(json['interests']),
-    createdAt: (json['createdAt'] is Timestamp)
-        ? (json['createdAt'] as Timestamp).toDate()
-        : DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
-              DateTime.now(),
-    coinBalance:
-        ((json['balance'] ?? json['coinBalance']) as num?)?.toInt() ?? 0,
-    membershipLevel: _stringOrEmpty(json['membershipLevel'], fallback: 'basic'),
-    followers: _stringList(json['followers']),
-    camViewPolicy: _stringOrEmpty(
-      json['camViewPolicy'],
-      fallback: 'approvedOnly',
-    ),
-    adultModeEnabled: _boolOr(json['adultModeEnabled'], fallback: false),
-    adultConsentAccepted: _boolOr(
-      json['adultConsentAccepted'],
-      fallback: false,
-    ),
-    themeId: _stringOrEmpty(json['themeId'], fallback: 'midnight'),
-    vipLevel: (json['vipLevel'] as num?)?.toInt() ?? 0,
-    badges: _stringList(json['badges']),
-    profileAccentColor: _stringOrNull(json['profileAccentColor']),
-    profileBgGradientStart: _stringOrNull(json['profileBgGradientStart']),
-    profileBgGradientEnd: _stringOrNull(json['profileBgGradientEnd']),
-    profileMusicUrl: _stringOrNull(json['profileMusicUrl']),
-    profileMusicTitle: _stringOrNull(json['profileMusicTitle']),
-    statusMessage: _stringOrNull(json['statusMessage']),
-    messengerStatus: _stringOrEmpty(
-      json['messengerStatus'],
-      fallback: 'online',
-    ),
-    isTestAccount: _boolOr(
-      json['isTestAccount'] ?? json['testAccount'],
-      fallback: false,
-    ),
-  );
+        id: _stringOrEmpty(json['id'] ?? json['uid']),
+        email: _stringOrEmpty(json['email']),
+        username: _resolvedUsername(json),
+        avatarUrl: sanitizeNetworkImageUrl(
+          _stringOrNull(json['avatarUrl']) ?? _stringOrNull(json['photoUrl']),
+        ),
+        coverPhotoUrl: sanitizeNetworkImageUrl(
+          _stringOrNull(json['coverPhotoUrl']),
+        ),
+        galleryUrls: _stringList(json['galleryUrls']),
+        introVideoUrl: _stringOrNull(json['introVideoUrl']),
+        bio: _stringOrNull(json['bio']),
+        aboutMe: _stringOrNull(json['aboutMe']),
+        age: (json['age'] as num?)?.toInt(),
+        gender: _stringOrNull(json['gender']),
+        location: _stringOrNull(json['location']),
+        relationshipStatus: _stringOrNull(json['relationshipStatus']),
+        vibePrompt: _stringOrNull(json['vibePrompt']),
+        firstDatePrompt: _stringOrNull(json['firstDatePrompt']),
+        musicTastePrompt: _stringOrNull(json['musicTastePrompt']),
+        interests: _stringList(json['interests']),
+        createdAt: (json['createdAt'] is Timestamp)
+            ? (json['createdAt'] as Timestamp).toDate()
+            : DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
+                DateTime.now(),
+        coinBalance:
+            ((json['balance'] ?? json['coinBalance']) as num?)?.toInt() ?? 0,
+        membershipLevel:
+            _stringOrEmpty(json['membershipLevel'], fallback: 'basic'),
+        followers: _stringList(json['followers']),
+        camViewPolicy: _stringOrEmpty(
+          json['camViewPolicy'],
+          fallback: 'approvedOnly',
+        ),
+        adultModeEnabled: _boolOr(json['adultModeEnabled'], fallback: false),
+        adultConsentAccepted: _boolOr(
+          json['adultConsentAccepted'],
+          fallback: false,
+        ),
+        themeId: _stringOrEmpty(json['themeId'], fallback: 'midnight'),
+        vipLevel: (json['vipLevel'] as num?)?.toInt() ?? 0,
+        badges: _stringList(json['badges']),
+        profileAccentColor: _stringOrNull(json['profileAccentColor']),
+        profileBgGradientStart: _stringOrNull(json['profileBgGradientStart']),
+        profileBgGradientEnd: _stringOrNull(json['profileBgGradientEnd']),
+        profileMusicUrl: _stringOrNull(json['profileMusicUrl']),
+        profileMusicTitle: _stringOrNull(json['profileMusicTitle']),
+        statusMessage: _stringOrNull(json['statusMessage']),
+        messengerStatus: _stringOrEmpty(
+          json['messengerStatus'],
+          fallback: 'online',
+        ),
+        isTestAccount: _boolOr(
+          json['isTestAccount'] ?? json['testAccount'],
+          fallback: false,
+        ),
+      );
 
   static bool _boolOr(dynamic value, {required bool fallback}) {
     if (value is bool) {
@@ -186,7 +187,7 @@ class UserModel {
       return explicit;
     }
 
-    // Priority 2: displayName from RTDB (now in json from userProvider)
+    // Priority 2: legacy/profile displayName fallback
     final displayName = _stringOrNull(json['displayName'] ?? json['name']);
     if (displayName != null && displayName != 'Member') {
       return displayName;
@@ -225,52 +226,52 @@ class UserModel {
   bool get isComplete => username.trim().isNotEmpty;
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'uid': id,
-    'email': email,
-    'username': username,
-    'displayName': username,
-    'avatarUrl': avatarUrl,
-    'photoUrl': avatarUrl,
-    'isComplete': isComplete,
-    'coverPhotoUrl': coverPhotoUrl,
-    'galleryUrls': galleryUrls,
-    'introVideoUrl': introVideoUrl,
-    'bio': bio,
-    'aboutMe': aboutMe,
-    'age': age,
-    'gender': gender,
-    'location': location,
-    'relationshipStatus': relationshipStatus,
-    'vibePrompt': vibePrompt,
-    'firstDatePrompt': firstDatePrompt,
-    'musicTastePrompt': musicTastePrompt,
-    'interests': interests,
-    'createdAt': createdAt.toIso8601String(),
-    'balance': coinBalance,
-    'coinBalance': coinBalance,
-    'membershipLevel': membershipLevel,
-    'followers': followers,
-    'camViewPolicy': camViewPolicy,
-    'adultModeEnabled': adultModeEnabled,
-    'adultConsentAccepted': adultConsentAccepted,
-    'themeId': themeId,
-    'profileAccentColor': profileAccentColor,
-    'profileBgGradientStart': profileBgGradientStart,
-    'profileBgGradientEnd': profileBgGradientEnd,
-    'profileMusicUrl': profileMusicUrl,
-    'profileMusicTitle': profileMusicTitle,
-    'statusMessage': statusMessage,
-    'messengerStatus': messengerStatus,
-    if (isTestAccount) 'isTestAccount': true,
-  };
+        'id': id,
+        'uid': id,
+        'email': email,
+        'username': username,
+        'displayName': username,
+        'avatarUrl': avatarUrl,
+        'photoUrl': avatarUrl,
+        'isComplete': isComplete,
+        'coverPhotoUrl': coverPhotoUrl,
+        'galleryUrls': galleryUrls,
+        'introVideoUrl': introVideoUrl,
+        'bio': bio,
+        'aboutMe': aboutMe,
+        'age': age,
+        'gender': gender,
+        'location': location,
+        'relationshipStatus': relationshipStatus,
+        'vibePrompt': vibePrompt,
+        'firstDatePrompt': firstDatePrompt,
+        'musicTastePrompt': musicTastePrompt,
+        'interests': interests,
+        'createdAt': createdAt.toIso8601String(),
+        'balance': coinBalance,
+        'coinBalance': coinBalance,
+        'membershipLevel': membershipLevel,
+        'followers': followers,
+        'camViewPolicy': camViewPolicy,
+        'adultModeEnabled': adultModeEnabled,
+        'adultConsentAccepted': adultConsentAccepted,
+        'themeId': themeId,
+        'profileAccentColor': profileAccentColor,
+        'profileBgGradientStart': profileBgGradientStart,
+        'profileBgGradientEnd': profileBgGradientEnd,
+        'profileMusicUrl': profileMusicUrl,
+        'profileMusicTitle': profileMusicTitle,
+        'statusMessage': statusMessage,
+        'messengerStatus': messengerStatus,
+        if (isTestAccount) 'isTestAccount': true,
+      };
 
   factory UserModel.fromFirestore(DocumentSnapshot doc) {
-    final data = (doc.data() as Map<String, dynamic>?) ?? const <String, dynamic>{};
+    final data =
+        (doc.data() as Map<String, dynamic>?) ?? const <String, dynamic>{};
     return UserModel.fromJson({
       ...data,
       'id': doc.id,
     });
   }
 }
-
