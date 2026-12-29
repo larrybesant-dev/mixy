@@ -10,6 +10,7 @@ class RoomGiftEvent {
   final String giftId;
   final String emoji;
   final int coinCost;
+  final bool makeItRainOnCam;
   final DateTime sentAt;
 
   const RoomGiftEvent({
@@ -22,6 +23,7 @@ class RoomGiftEvent {
     required this.giftId,
     required this.emoji,
     required this.coinCost,
+    this.makeItRainOnCam = false,
     required this.sentAt,
   });
 
@@ -55,6 +57,7 @@ class RoomGiftEvent {
       giftId: _asString(data['giftId']),
       emoji: _asString(data['emoji'], fallback: '🎁'),
       coinCost: (data['coinCost'] as num?)?.toInt() ?? 0,
+      makeItRainOnCam: data['makeItRainOnCam'] == true,
       sentAt: sentAt,
     );
   }
@@ -71,7 +74,3 @@ class RoomTopGifter {
     required this.totalCoins,
   });
 }
-
-
-
-

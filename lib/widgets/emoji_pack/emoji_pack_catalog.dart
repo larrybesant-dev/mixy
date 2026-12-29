@@ -1,14 +1,10 @@
 // ignore_for_file: lines_longer_than_80_chars
 import 'emoji_pack_item.dart';
 
-/// The full 100-item emoji / GIF pack.
+/// The release emoji / GIF pack.
 ///
-/// Asset paths (assets/emojis/…) are placeholders — replace the PNG files
-/// with your actual artwork.
-///
-/// GIF URLs use the Giphy media format:
-///   https://media.giphy.com/media/{id}/giphy.gif
-/// Replace the placeholder IDs with real Giphy media IDs before shipping.
+/// Static entries use bundled artwork under `assets/emojis/`. GIF entries use
+/// search queries and are exposed only when the Giphy integration is enabled.
 class EmojiPackCatalog {
   EmojiPackCatalog._();
 

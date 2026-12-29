@@ -28,11 +28,11 @@ class EmojiPackItem {
   /// Null when this item is a live GIF — use [gifQuery] instead.
   final String? path;
 
-  /// Tenor search query used to load a live GIF at runtime.
+  /// Giphy search query used to load a live GIF at runtime.
   /// Non-null only when [isGif] is true.
   final String? gifQuery;
 
-  /// Whether this item is loaded as a live GIF via Tenor.
+  /// Whether this item is loaded as a live GIF via Giphy.
   final bool isGif;
 
   const EmojiPackItem({

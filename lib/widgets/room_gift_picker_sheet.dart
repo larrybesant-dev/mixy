@@ -66,6 +66,7 @@ class _RoomGiftPickerSheetContentState
   String? _selectedRecipientId;
   String? _selectedRecipientName;
   String? _giftIntentKey;
+  bool _makeItRainOnCam = false;
   bool _sending = false;
   String? _errorMessage;
 
@@ -107,6 +108,7 @@ class _RoomGiftPickerSheetContentState
         senderName: currentUser.username,
         gift: gift,
         idempotencyKey: _giftIntentKey!,
+        makeItRainOnCam: _makeItRainOnCam,
       );
 
       if (mounted) Navigator.of(context).pop();
@@ -278,6 +280,33 @@ class _RoomGiftPickerSheetContentState
                 },
               ),
               const SizedBox(height: 20),
+
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _makeItRainOnCam,
+                onChanged: _sending
+                    ? null
+                    : (value) => setState(() {
+                          _giftIntentKey = null;
+                          _makeItRainOnCam = value;
+                        }),
+                activeThumbColor: VelvetNoir.primary,
+                title: const Text(
+                  'Make it rain on their cam',
+                  style: TextStyle(
+                    color: VelvetNoir.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: const Text(
+                  'Show a short money-rain effect on the recipient camera.',
+                  style: TextStyle(
+                    color: VelvetNoir.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
 
               // Error message
               if (_errorMessage != null) ...[

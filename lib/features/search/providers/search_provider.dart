@@ -305,7 +305,7 @@ final searchUsersProvider = FutureProvider.autoDispose
           .where((doc) => (doc.data()['isPrivate'] as bool?) != true)
           .map((doc) => SearchUser.fromJson(doc.data(), doc.id))
           .toList(growable: false);
-      return _withCanonicalFollowerCounts(firestore, users);
+      return await _withCanonicalFollowerCounts(firestore, users);
     } on FirebaseException catch (error, stackTrace) {
       developer.log(
         'searchUsersProvider query failed for "$lowerQuery"',

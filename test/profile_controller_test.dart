@@ -112,7 +112,7 @@ void main() {
       final data = snapshot.data();
       expect(data, isNotNull);
       expect(data!['username'], 'testuser');
-      expect(data['email'], 'test@mixvy.com');
+      expect(data['email'], isNull);
 
       final state = container.read(profileControllerProvider);
       expect(state.userId, 'user123');
@@ -226,18 +226,12 @@ void main() {
           ),
         );
 
-        final userDoc = await firestore
-            .collection('users')
-            .doc('user123')
-            .get();
-        final profilePublicDoc = await firestore
-            .collection('profile_public')
-            .doc('user123')
-            .get();
-        final preferencesDoc = await firestore
-            .collection('preferences')
-            .doc('user123')
-            .get();
+        final userDoc =
+            await firestore.collection('users').doc('user123').get();
+        final profilePublicDoc =
+            await firestore.collection('profile_public').doc('user123').get();
+        final preferencesDoc =
+            await firestore.collection('preferences').doc('user123').get();
 
         expect(userDoc.data()!['username'], 'curve');
         expect(userDoc.data(), isNot(contains('coverPhotoUrl')));

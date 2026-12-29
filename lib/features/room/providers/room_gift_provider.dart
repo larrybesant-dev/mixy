@@ -72,6 +72,7 @@ class RoomGiftController {
     required String receiverName,
     required RoomGiftItem gift,
     required String idempotencyKey,
+    bool makeItRainOnCam = false,
   }) async {
     if (roomId.isEmpty || receiverId.isEmpty) {
       throw Exception('Invalid room or receiver.');
@@ -86,6 +87,7 @@ class RoomGiftController {
       'senderName': senderName,
       'emoji': gift.emoji,
       'idempotencyKey': idempotencyKey,
+      'makeItRainOnCam': makeItRainOnCam,
     });
   }
 }

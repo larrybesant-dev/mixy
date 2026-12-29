@@ -19,6 +19,25 @@ async function clickFlutterButton(button: Locator): Promise<void> {
   await button.dispatchEvent('click', undefined, { timeout: 5000 });
 }
 
+export async function openEmailPasswordAuthForm(page: Page): Promise<void> {
+  await enableFlutterSemantics(page);
+  const authControls = page.locator(
+    'input[aria-label*="mail" i]:visible, input[type="email"]:visible, input[aria-label*="password" i]:visible, input[type="password"]:visible',
+  );
+  if ((await authControls.count()) < 2) {
+    const loginButton = page.getByRole('button', {
+      name: /^(log in|sign in)$/i,
+    }).first();
+    await clickFlutterButton(loginButton);
+  }
+  await expect
+    .poll(() => authControls.count(), {
+      timeout: AUTH_STEP_TIMEOUT_MS,
+      message: 'Expected email and password controls after opening the login form',
+    })
+    .toBeGreaterThanOrEqual(2);
+}
+
 /**
  * Flutter Web (CanvasKit) renders the UI to a <canvas> and does not expose real
  * interactive DOM elements until its semantics/accessibility tree is activated.
@@ -91,20 +110,11 @@ async function assertMixvyAppEndpoint(page: Page): Promise<boolean> {
   const authControls = page.locator(
     'input[aria-label*="mail" i]:visible, input[type="email"]:visible, input[aria-label*="password" i]:visible, input[type="password"]:visible',
   );
-  const loginButton = page.getByRole('button', {
-    name: /^(log in|sign in)$/i,
-  }).first();
   if (
     (await authControls.count()) < 2 &&
     new URL(page.url()).pathname.includes('/auth')
   ) {
-    const hasLoginButton = await expect(loginButton)
-      .toBeVisible({ timeout: 15000 })
-      .then(() => true)
-      .catch(() => false);
-    if (hasLoginButton) {
-        await clickFlutterButton(loginButton);
-    }
+    await openEmailPasswordAuthForm(page).catch(() => {});
   }
   let lastSemanticsAttempt = Date.now();
   const hasAuthControls = await expect
