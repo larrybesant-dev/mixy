@@ -662,6 +662,8 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   late TextEditingController messageController;
   late ScrollController scrollController;
   String? _lastSeenGiftId;
+  String? _activeRainUserId;
+  Timer? _activeRainTimer;
   int? _manualGridSlotCount;
   String? _expandedVideoKey;
   bool _isFollowActionBusy = false;
@@ -787,6 +789,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
 
   @override
   void dispose() {
+    _activeRainTimer?.cancel();
     unawaited(
       Future<void>.microtask(() async {
         try {
@@ -2222,6 +2225,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     // Only trigger animation for new gifts (first time seeing this ID)
     if (_lastSeenGiftId == null || _lastSeenGiftId != latestGift.id) {
       _lastSeenGiftId = latestGift.id;
+      if (latestGift.makeItRainOnCam) {
+        _startMoneyRain(latestGift.receiverId);
+      }
 
       // Show floating emoji animation
       FloatingGiftAnimation.show(
@@ -2244,6 +2250,17 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         );
       }
     }
+  }
+
+  void _startMoneyRain(String targetUserId) {
+    if (targetUserId.isEmpty || !mounted) return;
+    _activeRainTimer?.cancel();
+    setState(() => _activeRainUserId = targetUserId);
+    _activeRainTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) {
+        setState(() => _activeRainUserId = null);
+      }
+    });
   }
 
   String _roomAnnouncement(RoomModel room) {
@@ -3416,6 +3433,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                             fit: StackFit.expand,
                             children: [
                               view,
+                              if (_activeRainUserId ==
+                                  streamOwnerByKey[videoKey])
+                                const _MoneyRainOnCamOverlay(),
                               Positioned(
                                 top: 6,
                                 right: 6,
@@ -3846,8 +3866,14 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
             FloatingCamWindowLayer(
               roomId: widget.roomId,
               labels: floatingCamLabels,
-              contentBuilder: (streamId) =>
+              contentBuilder: (streamId) => Stack(
+                fit: StackFit.expand,
+                children: [
                   floatingCamViews[streamId] ?? const SizedBox.shrink(),
+                  if (_activeRainUserId == streamOwnerByKey[streamId])
+                    const _MoneyRainOnCamOverlay(),
+                ],
+              ),
             ),
           ],
         );
@@ -4880,6 +4906,108 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _MoneyRainOnCamOverlay extends StatefulWidget {
+  const _MoneyRainOnCamOverlay();
+
+  @override
+  State<_MoneyRainOnCamOverlay> createState() => _MoneyRainOnCamOverlayState();
+}
+
+class _MoneyRainOnCamOverlayState extends State<_MoneyRainOnCamOverlay>
+    with SingleTickerProviderStateMixin {
+  static const List<String> _symbols = ['💸', '💵', '🪙'];
+  static const List<double> _xFractions = [
+    0.05,
+    0.14,
+    0.22,
+    0.31,
+    0.40,
+    0.49,
+    0.58,
+    0.67,
+    0.76,
+    0.85,
+    0.10,
+    0.28,
+    0.54,
+    0.80,
+  ];
+
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1300),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              Colors.amber.withValues(alpha: 0.08),
+              Colors.transparent,
+            ],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return AnimatedBuilder(
+              animation: _controller,
+              builder: (context, _) {
+                final progress = _controller.value;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    for (var i = 0; i < _xFractions.length; i++)
+                      Builder(
+                        builder: (context) {
+                          final laneOffset = (i % 6) * 0.11;
+                          final t = (progress + laneOffset) % 1.0;
+                          final y = -20 + (constraints.maxHeight + 40) * t;
+                          final x =
+                              _xFractions[i] * (constraints.maxWidth - 24);
+                          final symbol = _symbols[i % _symbols.length];
+                          final opacity = (1.0 - t * 0.45).clamp(0.25, 1.0);
+
+                          return Positioned(
+                            left: x,
+                            top: y,
+                            child: Opacity(
+                              opacity: opacity,
+                              child: Text(
+                                symbol,
+                                style: const TextStyle(fontSize: 18),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }

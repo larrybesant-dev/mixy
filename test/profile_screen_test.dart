@@ -6,7 +6,6 @@ import 'package:mixvy/features/auth/controllers/auth_controller.dart';
 import 'package:mixvy/features/profile/profile_controller.dart';
 import 'package:mixvy/features/profile/profile_screen.dart';
 
-
 import 'test_helpers.dart';
 
 // ---------------------------------------------------------------------------
@@ -19,6 +18,9 @@ class _StubProfileController extends ProfileController {
 
   @override
   ProfileState build() => _initial;
+
+  @override
+  Future<void> loadCurrentProfile() async {}
 }
 
 class _StubAuthController extends AuthController {

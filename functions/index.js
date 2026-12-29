@@ -1638,6 +1638,8 @@ async function sendRoomGiftHandler(request, deps = {}) {
     typeof (request.data && request.data.receiverName) === "string"
       ? request.data.receiverName.trim().slice(0, 64)
       : "";
+  const makeItRainOnCam =
+    request.data && request.data.makeItRainOnCam === true;
   const firestore = deps.firestore || db;
 
   if (receiverId === senderId) {
@@ -1766,6 +1768,7 @@ async function sendRoomGiftHandler(request, deps = {}) {
       receiverAmount,
       platformFeeAmount,
       idempotencyKey,
+      makeItRainOnCam,
       sentAt: admin.firestore.FieldValue.serverTimestamp(),
       emoji: request.data?.emoji || "🎁",
     });

@@ -90,7 +90,7 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Run Tier 2 release gates
+      - name: Run Tier 2 release gates (info lints advisory)
         run: bash tools/run_release_gate.sh tier2
 
       - name: Build web release (informational)

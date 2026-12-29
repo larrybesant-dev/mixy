@@ -383,7 +383,7 @@ class _EmojiGridCell extends ConsumerWidget {
   }
 }
 
-/// Cell that loads a live GIF from Tenor.
+/// Cell that loads a live GIF from Giphy.
 class _LiveGifCell extends ConsumerWidget {
   const _LiveGifCell({required this.query, required this.name});
 

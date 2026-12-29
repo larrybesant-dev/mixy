@@ -823,6 +823,7 @@ describe("referral and gift idempotency", () => {
       giftId: "heart",
       coinCost: 20,
       idempotencyKey: "room-gift-intent-1",
+      makeItRainOnCam: true,
     }, "sender");
     const first = await sendRoomGiftHandler(request, {firestore});
     const replay = await sendRoomGiftHandler(request, {firestore});
@@ -841,6 +842,7 @@ describe("referral and gift idempotency", () => {
     assert.equal(senderWallet.data().coinBalance, 80);
     assert.equal(receiverWallet.data().coinBalance, 27);
     assert.equal(giftEvents.size, 1);
+    assert.equal(giftEvents.docs[0].data().makeItRainOnCam, true);
     assert.equal(ledger.size, 2);
   });
 

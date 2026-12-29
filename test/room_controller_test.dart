@@ -316,21 +316,21 @@ void main() {
         await firestore
             .collection('rooms')
             .doc('room-a')
-            .collection('micQueue')
+            .collection('mic_access_requests')
             .doc('user-1_host-1')
             .set({
-              'id': 'user-1_host-1',
-              'roomId': 'room-a',
-              'requesterId': 'user-1',
-              'hostId': 'host-1',
-              'status': 'denied',
-              'priority': 1,
-              'expiresAt': Timestamp.fromDate(
-                DateTime.now().add(const Duration(minutes: 5)),
-              ),
-              'createdAt': Timestamp.fromDate(DateTime.now()),
-              'updatedAt': Timestamp.fromDate(DateTime.now()),
-            });
+          'id': 'user-1_host-1',
+          'roomId': 'room-a',
+          'requesterId': 'user-1',
+          'hostId': 'host-1',
+          'status': 'denied',
+          'priority': 1,
+          'expiresAt': Timestamp.fromDate(
+            DateTime.now().add(const Duration(minutes: 5)),
+          ),
+          'createdAt': Timestamp.fromDate(DateTime.now()),
+          'updatedAt': Timestamp.fromDate(DateTime.now()),
+        });
 
         final controller = MicAccessController(firestore);
 
@@ -360,14 +360,12 @@ void main() {
         hostId: 'host-1',
       );
 
-      final roomSnapshot = await firestore
-          .collection('rooms')
-          .doc('room-a')
-          .get();
+      final roomSnapshot =
+          await firestore.collection('rooms').doc('room-a').get();
       final requestSnapshot = await firestore
           .collection('rooms')
           .doc('room-a')
-          .collection('micQueue')
+          .collection('mic_access_requests')
           .doc('user-2_host-1')
           .get();
 
@@ -596,7 +594,8 @@ void main() {
       },
     );
 
-    test('speaker-doc arrives before participant-doc: ghost speaker is pruned '
+    test(
+        'speaker-doc arrives before participant-doc: ghost speaker is pruned '
         'until participant doc lands', () async {
       final now = DateTime(2026, 4, 15, 12, 0, 0);
       final participantStream =
@@ -692,7 +691,8 @@ void main() {
       expect(stateAfterParticipant.speakerIds, contains('ghost-speaker'));
     });
 
-    test('out-of-order join events: multiple users joining in rapid succession '
+    test(
+        'out-of-order join events: multiple users joining in rapid succession '
         'all appear in userIds', () async {
       final now = DateTime(2026, 4, 15, 12, 0, 0);
       final participantStream =
@@ -775,7 +775,8 @@ void main() {
       expect(state.userIds, containsAll(['user-a', 'user-b']));
     });
 
-    test('host-role alignment: hostId pointing to audience-role participant is '
+    test(
+        'host-role alignment: hostId pointing to audience-role participant is '
         'corrected by _selfHeal within the same build cycle', () async {
       final now = DateTime(2026, 4, 15, 12, 0, 0);
       final participantStream =

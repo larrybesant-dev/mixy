@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { safeNavigate } from './utils/auth';
+import { openEmailPasswordAuthForm, safeNavigate } from './utils/auth';
 
 const PAGE_LOAD_BUDGET_MS = 12000;
 
@@ -204,7 +204,7 @@ test.describe('MixVy Performance & Accessibility', () => {
     test('should support keyboard navigation', async ({ page }) => {
       await page.goto('/auth');
       await waitForAppReady(page);
-      await enableFlutterAccessibility(page);
+      await openEmailPasswordAuthForm(page);
 
       const focusTarget = page.getByRole('textbox', {
         name: 'Email address',
@@ -237,7 +237,7 @@ test.describe('MixVy Performance & Accessibility', () => {
       // Test that authentication flow is accessible and works
       await page.goto('/auth');
       await waitForAppReady(page);
-      await enableFlutterAccessibility(page);
+      await openEmailPasswordAuthForm(page);
 
       const textboxes = page.getByRole('textbox');
       await expect(textboxes.nth(1)).toBeVisible({ timeout: 10000 });
